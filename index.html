@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Book of Unstable SMP</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main id="stage">
+  <div id="book">
+    <div id="page">
+      <div id="count"></div>
+      <div id="text"></div>
+      <div id="editor" hidden></div>
+      <button class="turn" id="prev" title="Previous page">&#8249;</button>
+      <button class="turn" id="next" title="Next page">&#8250;</button>
+    </div>
+    <aside id="tools">
+      <button id="bHome" title="Home (first page)">&#127968;</button>
+      <button id="bUp" title="Up one level">&#11014;</button>
+      <button id="bTree" title="All topics / search">&#128209;</button>
+      <button id="bEdit" title="Edit mode">&#9998;</button>
+      <button id="bSave" title="Download content.js">&#128190;</button>
+      <button id="bReset" title="Discard local edits">&#128465;</button>
+    </aside>
+  </div>
+  <div id="crumbs"></div>
+  <button class="mcbtn" id="done">Done</button>
+  <div id="tree" hidden><div id="hint"></div><input id="q" placeholder="Search topics..."><div id="list"></div></div>
+</main>
+<script src="content.js"></script>
+<script src="script.js"></script>
+</body></html>
