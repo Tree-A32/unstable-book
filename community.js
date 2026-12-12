@@ -12,7 +12,7 @@ const login=()=>sb.auth.signInWithOAuth({provider:'discord',options:{redirectTo:
 const need=()=>P('<b>Log in first</b><small>Use your Discord account so we know who is writing.</small><div class="row"><button class="sm" id="li">Log in with Discord</button></div>')&&(g('li').onclick=login);
 async function refresh(){const s=(await sb.auth.getSession()).data.session;me=s?s.user:null;admin=false;
  if(me){const r=await sb.from('admins').select('user_id').eq('user_id',me.id);admin=!!(r.data&&r.data.length)}
- g('bUser').title=me?nm(me)+' (account)':'Log in with Discord';g('bRev').hidden=!admin;
+ g('bUser').title=me?nm(me)+' (account)':'Log in with Discord';g('bRev').hidden=!admin;g('bSave').hidden=!admin;
  if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');g('bRev').textContent='\u{1F6E1}'+(c.count||'')}}
 function account(){if(!me)return need();P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><div class="row"><button class="sm" id="lo">Log out</button></div>`);
  g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()}}
@@ -21,8 +21,9 @@ function suggest(){if(!me)return need();const n=cur,p=P(`<b>Suggest a change</b>
  p.querySelectorAll('[name=k]').forEach(r=>r.onchange=fill);fill();
  g('ss').onclick=safe(async()=>{const k=p.querySelector('[name=k]:checked').value,t=g('st').value.trim(),x=g('sx').value,a=g('sa').value;
   if(!t)return alert('Please give a title.');if(k==='edit'&&t===n.title&&x===(n.text||'')&&a===n.aliases.join(', '))return alert('Nothing changed yet.');
-  E(await sb.from('suggestions').insert({author:nm(me),topic_path:tp(n),kind:k,title:t,text:x,aliases:a.split(',').map(s=>s.trim()).filter(Boolean),note:g('sn').value.trim()||null}));
-  P('<b>Thank you!</b><small>Your suggestion was sent. The owner will review it.</small>')})}
+  const r=E(await sb.from('suggestions').insert({author:nm(me),topic_path:tp(n),kind:k,title:t,text:x,aliases:a.split(',').map(s=>s.trim()).filter(Boolean),note:g('sn').value.trim()||null}).select().single());
+  if(admin){E(await sb.from('suggestions').update({status:'accepted',reviewed_at:new Date().toISOString()}).eq('id',r.id));applySug(r);walk(ROOT);save();go(cur)}
+  else P('<b>Thank you!</b><small>Your suggestion was sent. The owner will review it.</small>')})}
 const forum=safe(async all=>{let q=sb.from('threads').select('id,title,author').order('created_at',{ascending:false}).limit(40);if(!all)q=q.eq('topic_path',tp(cur));const d=E(await q);
  const el=P(`<b>Theories${all?'':' - '+esc(cur.title)}</b><div class="row"><button class="sm" id="fn">+ New thread</button><button class="sm" id="fa">${all?'This topic':'All topics'}</button></div>`+(d.length?d.map(t=>`<div class="th" data-id="${t.id}">${esc(t.title)}<br><small>by ${esc(t.author)}</small></div>`).join(''):'<small>No threads yet.</small>'));
  el.querySelectorAll('.th').forEach(x=>x.onclick=()=>thread(+x.dataset.id));g('fa').onclick=()=>forum(!all);g('fn').onclick=()=>newThread(all)});
@@ -45,6 +46,6 @@ const review=safe(async()=>{if(!admin)return;const d=E(await sb.from('suggestion
   if(b.dataset.a==='accepted'){if(!applySug(s))alert('Accepted, but the topic path no longer exists.');walk(ROOT);save()}await refresh();review()}));
  g('ar').onclick=safe(async()=>{E(await sb.from('suggestions').update({status:'merged'}).eq('status','accepted'));review()})});
 async function accepted(){return E(await sb.from('suggestions').select('*').eq('status','accepted').order('reviewed_at'))}
-function init(){g('bUser').onclick=account;g('bSug').onclick=suggest;g('bForum').onclick=()=>forum();g('bRev').onclick=review;
+function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum').onclick=()=>forum();g('bRev').onclick=review;
  sb.auth.onAuthStateChange(()=>setTimeout(refresh,0));refresh()}
 return{on,init,accepted}})();

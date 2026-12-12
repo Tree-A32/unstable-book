@@ -1,7 +1,5 @@
 const $=s=>document.querySelector(s),KEY='unstable-book-v2',BASE=JSON.stringify(window.BOOK);
-let st=null;try{st=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
-if(st&&st.base!==BASE){try{localStorage.setItem(KEY+'-old',JSON.stringify(st))}catch(e){}st=null} // content.js changed -> file wins
-const ROOT=st?st.data:structuredClone(window.BOOK),parent=new WeakMap();
+const ROOT=structuredClone(window.BOOK),parent=new WeakMap();
 let cur=ROOT,pg=0,pages=[],edit=false,pick=null,M={};
 const slug=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -14,7 +12,7 @@ const res=t=>M[t.trim().toLowerCase()]||M[slug(t)];
 function reindex(){M={};const A=all();A.forEach(n=>M['@'+pathOf(n).slice(1)]=n);
  A.forEach(n=>{for(const k of[n.title.toLowerCase(),slug(n.title)])M[k]=M[k]||n});
  A.forEach(n=>n.aliases.forEach(a=>{const k=a.trim().toLowerCase();if(k)M[k]=M[k]||n}))}
-const save=()=>{reindex();try{localStorage.setItem(KEY,JSON.stringify({base:BASE,data:ROOT}))}catch(e){}};
+const save=()=>reindex();
 const strip=t=>(t||'').replace(/[&§][0-9a-fk-or]|\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[page\]/gi,'$1').replace(/\s+/g,' ').slice(0,90);
 function fromHash(){let n=ROOT;for(const s of location.hash.replace('#/','').split('/').filter(Boolean)){n=n.children.find(c=>slug(c.title)===s);if(!n)return ROOT}return n}
 function toks(text){const T=[];let c='0',f=new Set();text=text.replace(/§/g,'&');
@@ -81,7 +79,6 @@ $('#bHome').onclick=$('#done').onclick=()=>{edit=false;go(ROOT)};
 $('#bUp').onclick=()=>parent.get(cur)&&go(parent.get(cur));
 $('#bEdit').onclick=()=>{edit=!edit;render()};
 $('#bSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['window.BOOK = '+JSON.stringify(ROOT,null,2)+';\n']));a.download='content.js';a.click()};
-$('#bReset').onclick=()=>{if(confirm('Throw away your browser edits and reload content.js?')){localStorage.removeItem(KEY);location.reload()}};
 function tree(){const q=$('#q').value.toLowerCase(),L=$('#list');L.innerHTML='';
  all().filter(n=>!q||(n.title+' '+n.aliases.join(' ')+' '+n.text).toLowerCase().includes(q)).forEach(n=>{let d=0;for(let p=parent.get(n);p;p=parent.get(p))d++;
   const a=document.createElement('div');a.className='lk';a.style.paddingLeft=(q?0:d*16)+'px';
@@ -101,5 +98,5 @@ function applySug(s){const n=nodeAt(s.topic_path);if(!n)return false;
  return true}
 (async()=>{walk(ROOT);
  if(Comm.on){Comm.init();try{(await Promise.race([Comm.accepted(),new Promise(r=>setTimeout(()=>r([]),3000))])).forEach(applySug)}catch(e){}}
- else document.querySelectorAll('.comm').forEach(b=>b.hidden=true);
+ else{document.querySelectorAll('.comm').forEach(b=>b.hidden=true);$('#bSave').hidden=false}
  walk(ROOT);reindex();cur=fromHash();if(document.fonts)await document.fonts.ready;fit()})();
