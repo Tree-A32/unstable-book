@@ -30,7 +30,7 @@ function syncExpiry(){try{const raw=localStorage.getItem(SKEY);if(!raw)return;
 }catch(e){}}
 syncExpiry();
 const sb=on?supabase.createClient(C.SUPABASE_URL,C.SUPABASE_KEY,{auth:{flowType:'pkce'},global:sbFetch?{fetch:sbFetch}:undefined}):null;
-let me=null,admin=false,authTick=0,adminFor=null,adminToken=null;
+let me=null,admin=false,authTick=0,adminFor=null,adminToken=null,lastAuthError=null;
 // A rate-limited refresh keeps the session in localStorage. Use it to keep the
 // user visibly logged in until the background refresh succeeds again.
 function storedUser(){if(!SKEY)return null;try{const v=JSON.parse(localStorage.getItem(SKEY)||'null');return (v&&(v.user||(v.currentSession||{}).user))||null}catch(e){return null}}
@@ -85,8 +85,16 @@ async function refresh(session){const tick=++authTick;
   adminFor=me.id;adminToken=session.access_token;paintAuth();
   if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');if(tick===authTick)g('bRev').textContent='\u{1F6E1}'+(c.count||'')}
  }catch(e){/* an admin lookup failure must never log the user out */}}
-function account(){if(!me)return need();P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><div class="row"><button class="sm" id="lo">Log out</button></div>`);
- g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()}}
+function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),s=v&&(v.currentSession||v);
+ if(!s||!s.access_token)return{has:false};
+ const b=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+ const p=JSON.parse(atob(b+'='.repeat((4-b.length%4)%4)));
+ return{has:true,exp:p.exp||0,now:Math.floor(Date.now()/1000)}}catch(e){return{has:false}}}
+function account(){if(!me)return need();const t=tokenInfo(),bad=!t.has||t.exp<=t.now,
+ st=!t.has?'<b>no session token</b>':t.exp>t.now?'valid for '+Math.max(1,Math.round((t.exp-t.now)/60))+' min':'<b>expired '+Math.max(1,Math.round((t.now-t.exp)/60))+' min ago</b>';
+ P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
+ g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()};
+ const li=bad&&g('li2');if(li)li.onclick=()=>{lastAuthError=null;sb.auth.signOut().finally(login)}}
 function suggest(){if(!me)return need();const n=cur,p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit this topic</label><label><input type="radio" name="k" value="new"> New subtopic</label></div><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page.</small><input id="sn" placeholder="Source / why? (optional)">`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
  bindRich('sx');
  const fill=()=>{const e=p.querySelector('[name=k]:checked').value==='edit';g('st').value=e?n.title:'';g('sa').value=e?n.aliases.join(', '):'';g('sx').value=e?n.text||'':'';g('sx')._up()};
@@ -130,7 +138,12 @@ function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum'
  (async()=>{let s=null;try{const r=await sb.auth.getSession();s=r.data.session;
    if(!s&&r.error){const u=storedUser();s=u?{user:u}:null}
   }catch(e){const u=storedUser();s=u?{user:u}:null}
-  if(!s||!s.access_token){const code=new URL(location.href).searchParams.get('code');
-   if(code){try{const r=await sb.auth.exchangeCodeForSession(code);if(r.data.session)s=r.data.session}catch(e){console.warn('[auth] Discord login exchange failed',e)}}}
+  if(!s||!s.access_token){const u=new URL(location.href),code=u.searchParams.get('code');
+   if(code){try{const r=await sb.auth.exchangeCodeForSession(code);
+     if(r.data.session)s=r.data.session;
+     else if(r.error){lastAuthError=(r.error.status||'')+' '+(r.error.message||r.error);console.warn('[auth] Discord login exchange failed',r.error)}
+    }catch(e){lastAuthError=String(e.message||e);console.warn('[auth] Discord login exchange failed',e)}
+    // A PKCE code is single use; never retry a stale one on the next reload.
+    u.searchParams.delete('code');u.searchParams.delete('state');history.replaceState(null,'',u.pathname+u.search+u.hash)}}
   refresh(s)})()}
-return{on,init,accepted,debug:()=>({me:me?{id:me.id,name:nm(me)}:null,admin,adminFor,adminToken:!!adminToken,stored:!!storedUser()})}})();
+return{on,init,accepted,debug:()=>{const t=tokenInfo();return{me:me?{id:me.id,name:nm(me)}:null,admin,adminFor,adminToken:!!adminToken,stored:!!storedUser(),tokenLeft:t.has?t.exp-t.now:null,lastAuthError}}}})();
