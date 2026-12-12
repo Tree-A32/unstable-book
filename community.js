@@ -59,7 +59,8 @@ async function refresh(session){const tick=++authTick;
  me=session?session.user:null;
  if(!id){admin=false;adminFor=null}else if(id!==adminFor){admin=false}
  paintAuth();
- if(!me||!session.access_token||adminFor===me.id)return;
+ if(!me||adminFor===me.id)return;
+ if(!session.access_token){console.warn('[auth] admin check skipped: session has no access token (expired or rate-limited); log in again');return}
  try{// The security-definer RPC bypasses admins RLS; keep the direct query as a
   // fallback for projects where is_admin() has not been installed yet.
   const r=await sb.rpc('is_admin');
@@ -119,4 +120,4 @@ function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum'
   if(!s||!s.access_token){const code=new URL(location.href).searchParams.get('code');
    if(code){try{const r=await sb.auth.exchangeCodeForSession(code);if(r.data.session)s=r.data.session}catch(e){console.warn('[auth] Discord login exchange failed',e)}}}
   refresh(s)})()}
-return{on,init,accepted}})();
+return{on,init,accepted,debug:()=>({me:me?{id:me.id,name:nm(me)}:null,admin,adminFor,stored:!!storedUser()})}})();
