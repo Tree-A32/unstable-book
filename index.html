@@ -10,6 +10,7 @@
       <div id="count"></div>
       <div id="text"></div>
       <div id="editor" hidden></div>
+      <div id="panel" hidden></div>
       <button class="turn" id="prev" title="Previous page">&#8249;</button>
       <button class="turn" id="next" title="Next page">&#8250;</button>
     </div>
@@ -19,6 +20,10 @@
       <button id="bTree" title="All topics / search">&#128209;</button>
       <button id="bEdit" title="Edit mode">&#9998;</button>
       <button id="bSave" title="Download content.js">&#128190;</button>
+      <button id="bUser" class="comm" title="Log in with Discord">&#128100;</button>
+      <button id="bSug" class="comm" title="Suggest an edit">&#128161;</button>
+      <button id="bForum" class="comm" title="Theory forum">&#128172;</button>
+      <button id="bRev" class="comm" title="Review suggestions" hidden>&#128737;</button>
       <button id="bReset" title="Discard local edits">&#128465;</button>
     </aside>
   </div>
@@ -26,6 +31,9 @@
   <button class="mcbtn" id="done">Done</button>
   <div id="tree" hidden><div id="hint"></div><input id="q" placeholder="Search topics..."><div id="list"></div></div>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <script src="content.js"></script>
+<script src="community.js"></script>
 <script src="script.js"></script>
 </body></html>

@@ -53,7 +53,7 @@ function ins(c){const t=$('#ex'),a=t.selectionStart,b=t.selectionEnd,s=t.value.s
  t.setRangeText(c[0]==='&'&&s?c+s+'&r':c==='[page]'?'\n[page]\n':c,a,b,'end');t.focus();cur.text=t.value;save()}
 const inside=(n,a)=>{for(;n;n=parent.get(n))if(n===a)return true;return false};
 function render(){
- $('#text').hidden=edit;$('#editor').hidden=!edit;$('#bEdit').classList.toggle('on',edit);crumbs();
+ $('#panel').hidden=true;$('#text').hidden=edit;$('#editor').hidden=!edit;$('#bEdit').classList.toggle('on',edit);crumbs();
  document.querySelectorAll('.turn').forEach(b=>b.hidden=edit);
  if(edit){$('#count').textContent='Edit mode';
   $('#editor').innerHTML=`<input id="et" placeholder="Title"><div class="row"><input id="ea" placeholder="Aliases: protagonist, spoke"><input id="ec" placeholder="&6" title="Title color code"></div><div class="tb">${TB}</div><textarea id="ex"></textarea><div class="row"><button class="sm" id="eAdd">+ Sub</button><button class="sm" id="eMv">Move</button><button class="sm" id="eUp">Up</button><button class="sm" id="eDn">Down</button><button class="sm" id="eHide" title="Hide from parent's Contents list">${cur.hide?'Show':'Hide'}</button><button class="sm" id="eDel">Del</button></div>`;
@@ -94,4 +94,12 @@ addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return
 setInterval(()=>document.querySelectorAll('.k').forEach(e=>{const w=e.dataset.k;if(w)e.textContent=[...w].sort(()=>Math.random()-.5).join('')}),80);
 const fit=()=>{document.documentElement.style.setProperty('--z',Math.max(.6,Math.min(2,innerWidth/460,innerHeight/600)));if(!edit)render()};
 addEventListener('resize',fit);addEventListener('popstate',()=>{cur=fromHash();pg=0;render()});
-walk(ROOT);reindex();cur=fromHash();(document.fonts?document.fonts.ready:Promise.resolve()).then(fit);
+function nodeAt(p){let n=ROOT;for(const s of p.split('/').filter(Boolean)){n=n.children.find(c=>slug(c.title)===s);if(!n)return null}return n}
+function applySug(s){const n=nodeAt(s.topic_path);if(!n)return false;
+ if(s.kind==='edit'){if(s.title)n.title=s.title;if(s.text!=null)n.text=s.text;if(s.aliases)n.aliases=s.aliases}
+ else if(s.title&&!n.children.some(c=>c.title.toLowerCase()===s.title.toLowerCase()))n.children.push({title:s.title,text:s.text||'',aliases:s.aliases||[],children:[]});
+ return true}
+(async()=>{walk(ROOT);
+ if(Comm.on){Comm.init();try{(await Promise.race([Comm.accepted(),new Promise(r=>setTimeout(()=>r([]),3000))])).forEach(applySug)}catch(e){}}
+ else document.querySelectorAll('.comm').forEach(b=>b.hidden=true);
+ walk(ROOT);reindex();cur=fromHash();if(document.fonts)await document.fonts.ready;fit()})();
