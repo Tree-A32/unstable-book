@@ -65,3 +65,15 @@ button{font-family:inherit;cursor:pointer}
 .mir .cf,.mir .ce{text-shadow:1px 1px 0 #555}
 .pv{font-size:16px;line-height:18px;background:#fffaf0;padding:3px;max-height:110px;overflow:auto;overflow-wrap:break-word}
 .po,.th{overflow-wrap:break-word}
+.mir .b{letter-spacing:0;text-shadow:1px 0 currentColor}
+/* phone mode */
+body.phone{overflow:hidden}
+body.phone #stage{height:var(--ph,100vh);min-height:0;justify-content:flex-start;padding:6px;gap:0}
+body.phone #book{zoom:1;flex-direction:column;flex:1;min-height:0;width:100%;gap:6px;align-items:stretch}
+body.phone #page{width:100%;height:auto;flex:1;min-height:0}
+body.phone #text{left:24px;right:14px;top:32px;bottom:46px}
+body.phone .turn{width:64px;height:40px;font-size:40px;bottom:4px}
+body.phone #tools{width:100%;flex-direction:row;justify-content:space-between;padding:6px;gap:4px}
+body.phone #tools button{flex:1;min-width:0;height:44px;font-size:20px;padding:0}
+body.phone #crumbs,body.phone #done{display:none}
+body.phone .tb button{min-width:30px;height:30px}
