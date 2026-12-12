@@ -19,7 +19,7 @@ const sbFetch=on?async(input,init)=>{const url=typeof input==='string'?input:(in
   throw new TypeError('Auth token request temporarily rate limited ('+res.status+')')}
 }:null;
 const sb=on?supabase.createClient(C.SUPABASE_URL,C.SUPABASE_KEY,{auth:{flowType:'pkce'},global:sbFetch?{fetch:sbFetch}:undefined}):null;
-let me=null,admin=false,authTick=0,adminFor=null;
+let me=null,admin=false,authTick=0,adminFor=null,adminToken=null;
 // A rate-limited refresh keeps the session in localStorage. Use it to keep the
 // user visibly logged in until the background refresh succeeds again.
 function storedUser(){if(!SKEY)return null;try{const v=JSON.parse(localStorage.getItem(SKEY)||'null');return (v&&(v.user||(v.currentSession||{}).user))||null}catch(e){return null}}
@@ -57,9 +57,11 @@ async function refresh(session){const tick=++authTick;
  if(tick!==authTick)return;
  const id=session&&session.user?session.user.id:null;
  me=session?session.user:null;
- if(!id){admin=false;adminFor=null}else if(id!==adminFor){admin=false}
+ if(!id){admin=false;adminFor=null;adminToken=null}else if(id!==adminFor){admin=false;adminToken=null}
  paintAuth();
- if(!me||adminFor===me.id)return;
+ // Re-check whenever the access token changes, so a check that ran while the
+ // token was expired/rate-limited is not cached for the rest of the page.
+ if(!me||(adminFor===me.id&&adminToken===session.access_token))return;
  if(!session.access_token){console.warn('[auth] admin check skipped: session has no access token (expired or rate-limited); log in again');return}
  try{// The security-definer RPC bypasses admins RLS; keep the direct query as a
   // fallback for projects where is_admin() has not been installed yet.
@@ -69,7 +71,7 @@ async function refresh(session){const tick=++authTick;
    const q=await sb.from('admins').select('user_id').eq('user_id',me.id);if(tick!==authTick)return;
    admin=!!(q.data&&q.data.length)}
   else admin=r.data===true;
-  adminFor=me.id;paintAuth();
+  adminFor=me.id;adminToken=session.access_token;paintAuth();
   if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');if(tick===authTick)g('bRev').textContent='\u{1F6E1}'+(c.count||'')}
  }catch(e){/* an admin lookup failure must never log the user out */}}
 function account(){if(!me)return need();P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><div class="row"><button class="sm" id="lo">Log out</button></div>`);
@@ -120,4 +122,4 @@ function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum'
   if(!s||!s.access_token){const code=new URL(location.href).searchParams.get('code');
    if(code){try{const r=await sb.auth.exchangeCodeForSession(code);if(r.data.session)s=r.data.session}catch(e){console.warn('[auth] Discord login exchange failed',e)}}}
   refresh(s)})()}
-return{on,init,accepted,debug:()=>({me:me?{id:me.id,name:nm(me)}:null,admin,adminFor,stored:!!storedUser()})}})();
+return{on,init,accepted,debug:()=>({me:me?{id:me.id,name:nm(me)}:null,admin,adminFor,adminToken:!!adminToken,stored:!!storedUser()})}})();
