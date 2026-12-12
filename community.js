@@ -60,8 +60,15 @@ async function refresh(session){const tick=++authTick;
  if(!id){admin=false;adminFor=null}else if(id!==adminFor){admin=false}
  paintAuth();
  if(!me||!session.access_token||adminFor===me.id)return;
- try{const r=await sb.from('admins').select('user_id').eq('user_id',me.id);if(tick!==authTick)return;
-  admin=!!(r.data&&r.data.length);adminFor=me.id;paintAuth();
+ try{// The security-definer RPC bypasses admins RLS; keep the direct query as a
+  // fallback for projects where is_admin() has not been installed yet.
+  const r=await sb.rpc('is_admin');
+  if(tick!==authTick)return;
+  if(r.error){console.warn('[auth] is_admin() RPC failed, falling back to admins table',r.error);
+   const q=await sb.from('admins').select('user_id').eq('user_id',me.id);if(tick!==authTick)return;
+   admin=!!(q.data&&q.data.length)}
+  else admin=r.data===true;
+  adminFor=me.id;paintAuth();
   if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');if(tick===authTick)g('bRev').textContent='\u{1F6E1}'+(c.count||'')}
  }catch(e){/* an admin lookup failure must never log the user out */}}
 function account(){if(!me)return need();P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><div class="row"><button class="sm" id="lo">Log out</button></div>`);
