@@ -18,6 +18,17 @@ const sbFetch=on?async(input,init)=>{const url=typeof input==='string'?input:(in
   if(refresh)refreshBlockedUntil=Date.now()+30000;
   throw new TypeError('Auth token request temporarily rate limited ('+res.status+')')}
 }:null;
+// auth-js trusts expires_at, but the signed JWT's exp is authoritative. If the
+// stored expiry drifted (clock skew or a partial session write), align it with
+// the JWT so a still-valid token is used instead of triggering a refresh loop.
+function syncExpiry(){try{const raw=localStorage.getItem(SKEY);if(!raw)return;
+ const v=JSON.parse(raw),s=v&&(v.currentSession||v);if(!s||!s.access_token)return;
+ const b=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+ const p=JSON.parse(atob(b+'='.repeat((4-b.length%4)%4)));
+ const now=Math.floor(Date.now()/1000);
+ if(p&&p.exp&&p.exp>now+60&&(!s.expires_at||s.expires_at<p.exp-60)){s.expires_at=p.exp;localStorage.setItem(SKEY,JSON.stringify(v))}
+}catch(e){}}
+syncExpiry();
 const sb=on?supabase.createClient(C.SUPABASE_URL,C.SUPABASE_KEY,{auth:{flowType:'pkce'},global:sbFetch?{fetch:sbFetch}:undefined}):null;
 let me=null,admin=false,authTick=0,adminFor=null,adminToken=null;
 // A rate-limited refresh keeps the session in localStorage. Use it to keep the

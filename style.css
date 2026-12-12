@@ -4,8 +4,7 @@ html,body{margin:0;height:100%}
 body{background:#2a1f1c;background-image:radial-gradient(#3a2c27 20%,transparent 21%),radial-gradient(#201713 20%,transparent 21%);background-size:16px 16px;background-position:0 0,8px 8px;font-family:MC,"Courier New",monospace;font-size:16px;color:#000;image-rendering:pixelated}
 #stage{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 #book{display:flex;gap:16px;align-items:flex-start;zoom:var(--z,1)}
-#page{position:relative;width:340px;height:420px;background:#f3e9cc;border:6px solid #8a3d2c;border-radius:10px;box-shadow:inset 0 0 0 3px #c9a86a,0 0 0 4px #4a1e15;
- background-image:url(assets/book.png);background-size:100% 100%}
+#page{position:relative;width:340px;height:420px;background:#f3e9cc;border:6px solid #8a3d2c;border-radius:10px;box-shadow:inset 0 0 0 3px #c9a86a,0 0 0 4px #4a1e15}
 #page::before{content:"";position:absolute;left:2px;top:6px;bottom:6px;width:10px;background:repeating-linear-gradient(#c8281e 0 12px,transparent 12px 20px);border-radius:6px}
 #count{position:absolute;right:26px;top:10px;font-size:14px;color:#333}
 #text{position:absolute;left:28px;right:24px;top:34px;bottom:44px;overflow:hidden;line-height:1.65;word-break:break-word;font-size:16px}
