@@ -54,3 +54,14 @@ button{font-family:inherit;cursor:pointer}
 #panel pre{white-space:pre-wrap;font:inherit;font-size:12px;line-height:14px;margin:0;background:#fffaf0;padding:3px;max-height:90px;overflow:auto}
 .th{cursor:pointer;border-bottom:2px solid #c9a86a;padding:2px 0}.th:hover{color:#c8281e}
 .sg,.po{border-bottom:2px solid #8a3d2c;padding:4px 0}#tools{gap:4px}#tools button{font-size:16px}
+#panel .ed{position:relative;flex:none;border:2px solid #8a3d2c;background:#fffaf0;overflow-y:auto}
+#panel .edin{position:relative}
+#panel .mir,#panel .ed textarea{margin:0;padding:4px;border:0;font:inherit;font-size:16px;line-height:18px;letter-spacing:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;width:100%;box-sizing:border-box}
+#panel .mir{position:absolute;inset:0;pointer-events:none}
+#panel .ed textarea{position:relative;display:block;height:auto;background:transparent;color:transparent;caret-color:#000;resize:none;overflow:hidden;outline:0}
+#panel .ed textarea::placeholder{color:#999}
+.mir .cd{opacity:.4;color:#000}.mir .b{letter-spacing:0;text-shadow:.125em 0 currentColor}
+.mir .lk2{color:#1a4fa0;text-decoration:underline}.mir .k{background:repeating-linear-gradient(90deg,#0003 0 2px,transparent 2px 4px)}
+.mir .cf,.mir .ce{text-shadow:1px 1px 0 #555}
+.pv{font-size:16px;line-height:18px;background:#fffaf0;padding:3px;max-height:110px;overflow:auto;overflow-wrap:break-word}
+.po,.th{overflow-wrap:break-word}

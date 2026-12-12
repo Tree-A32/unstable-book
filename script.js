@@ -15,7 +15,7 @@ function reindex(){M={};const A=all();A.forEach(n=>M['@'+pathOf(n).slice(1)]=n);
 const save=()=>reindex();
 const strip=t=>(t||'').replace(/[&§][0-9a-fk-or]|\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[page\]/gi,'$1').replace(/\s+/g,' ').slice(0,90);
 function fromHash(){let n=ROOT;for(const s of location.hash.replace('#/','').split('/').filter(Boolean)){n=n.children.find(c=>slug(c.title)===s);if(!n)return ROOT}return n}
-function toks(text){const T=[];let c='0',f=new Set();text=text.replace(/§/g,'&');
+function toks(text,fx){const T=[];let c='0',f=new Set();text=text.replace(/§/g,'&');
  const push=(w,l)=>{const k=`c${c} ${[...f].join(' ')}`;
   if(!l)return T.push({h:`<span class="${k}"${f.has('k')?` data-k="${esc(w)}"`:''}>${esc(w)}</span>`});
   if(l.x){
@@ -30,7 +30,7 @@ function toks(text){const T=[];let c='0',f=new Set();text=text.replace(/§/g,'&'
    if(ch==='&'&&/[0-9a-fk-or]/i.test(line[i+1]||'')){fl();const k=line[i+1].toLowerCase();
     if(k==='r'){c='0';f.clear()}else if(/[0-9a-f]/.test(k)){c=k;f.clear()}else f.add({l:'b',o:'i',n:'u',m:'s',k:'k'}[k]);i+=2}
    else if(line.startsWith('[[',i)&&line.indexOf(']]',i)>0){fl();const e=line.indexOf(']]',i),inner=line.slice(i+2,e),b=inner.indexOf('|'),t=(b<0?inner:inner.slice(0,b)).trim(),lab=b<0?t:inner.slice(b+1),x=/^https?:\/\//i.test(t);
-    const l={t,x,n:x?null:res(t)};push(lab,l);i=e+2}
+    if(x&&fx){w+='[['+inner+']]';i=e+2;continue}const l={t,x,n:x?null:res(t)};push(lab,l);i=e+2}
    else if(/\s/.test(ch)){fl();T.push({h:' '});i++}else{w+=ch;i++}}
   fl()});return T}
 function paginate(T){const el=$('#text'),P=[];let i=0;
@@ -71,7 +71,7 @@ function render(){
  $('#text').innerHTML=pages[pg];$('#count').textContent=`Page ${pg+1} of ${pages.length}`;
  $('#prev').disabled=pg===0;$('#next').disabled=pg>=pages.length-1}
 $('#prev').onclick=()=>{pg--;render()};$('#next').onclick=()=>{pg++;render()};
-$('#text').onclick=e=>{const t=e.target.dataset&&e.target.dataset.t;if(!t)return;
+$('#panel').onclick=$('#text').onclick=e=>{const t=e.target.dataset&&e.target.dataset.t;if(!t)return;
  if(/^https?:\/\//i.test(t))return window.open(t,'_blank','noopener');
  const n=res(t);if(n)return go(n);
  if(confirm(`"${t}" does not exist yet. Create it inside "${cur.title}"?`)){const c={title:t,text:'',children:[],aliases:[]};cur.children.push(c);save();edit=true;go(c)}};
