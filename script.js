@@ -75,7 +75,8 @@ $('#panel').onclick=$('#text').onclick=e=>{const t=e.target.dataset&&e.target.da
  if(/^https?:\/\//i.test(t))return window.open(t,'_blank','noopener');
  const n=res(t);if(n)return go(n);
  if(confirm(`"${t}" does not exist yet. Create it inside "${cur.title}"?`)){const c={title:t,text:'',children:[],aliases:[]};cur.children.push(c);save();edit=true;go(c)}};
-$('#bHome').onclick=$('#done').onclick=()=>{edit=false;go(ROOT)};
+$('#bHome').onclick=()=>{edit=false;go(ROOT)};
+$('#done').onclick=()=>{const b=document.getElementById('ss');if(!$('#panel').hidden&&b)b.click();else{edit=false;go(ROOT)}};
 $('#bUp').onclick=()=>parent.get(cur)&&go(parent.get(cur));
 $('#bEdit').onclick=()=>{edit=!edit;render()};
 $('#bSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['window.BOOK = '+JSON.stringify(ROOT,null,2)+';\n']));a.download='content.js';a.click()};

@@ -66,14 +66,17 @@ button{font-family:inherit;cursor:pointer}
 .pv{font-size:16px;line-height:18px;background:#fffaf0;padding:3px;max-height:110px;overflow:auto;overflow-wrap:break-word}
 .po,.th{overflow-wrap:break-word}
 .mir .b{letter-spacing:0;text-shadow:1px 0 currentColor}
+#panel .foot{position:sticky;bottom:0;margin-top:auto;background:#f3e9cc;padding-top:4px;border-top:2px solid #c9a86a}
 /* phone mode */
-body.phone{overflow:hidden}
-body.phone #stage{height:var(--ph,100vh);min-height:0;justify-content:flex-start;padding:6px;gap:0}
-body.phone #book{zoom:1;flex-direction:column;flex:1;min-height:0;width:100%;gap:6px;align-items:stretch}
-body.phone #page{width:100%;height:auto;flex:1;min-height:0}
-body.phone #text{left:24px;right:14px;top:32px;bottom:46px}
-body.phone .turn{width:64px;height:40px;font-size:40px;bottom:4px}
-body.phone #tools{width:100%;flex-direction:row;justify-content:space-between;padding:6px;gap:4px}
-body.phone #tools button{flex:1;min-width:0;height:44px;font-size:20px;padding:0}
-body.phone #crumbs,body.phone #done{display:none}
-body.phone .tb button{min-width:30px;height:30px}
+@media (max-width:700px),(pointer:coarse) and (max-height:520px){
+body{overflow:hidden}
+#stage{height:100vh;height:100dvh;min-height:0;justify-content:flex-start;padding:6px;gap:0}
+#book{zoom:1!important;flex-direction:column;flex:1;min-height:0;width:100%;gap:6px;align-items:stretch}
+#page{width:100%;height:auto;flex:1;min-height:0}
+#text{left:24px;right:14px;top:32px;bottom:46px}
+.turn{width:64px;height:40px;font-size:40px;bottom:4px}
+#tools{width:100%;flex-direction:row;justify-content:space-between;padding:6px;gap:4px}
+#tools button{flex:1;min-width:0;height:44px;font-size:20px;padding:0}
+#crumbs,#done{display:none}
+.tb button{min-width:30px;height:30px}
+}

@@ -23,8 +23,8 @@ function bindRich(id){const ta=g(id),ed=ta.closest('.ed'),mir=ed.querySelector('
  ed.previousElementSibling.querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=b.dataset.i;if(c!=='[[')return ins(ta,c);
   const s=ta.value.slice(ta.selectionStart,ta.selectionEnd);openTree(n=>ins(ta,`[[${n.title}${s&&s!==n.title?'|'+s:''}]]`),'Link to which topic?')});
  ta._up()}
-function P(h){edit=false;g('text').hidden=true;g('editor').hidden=true;document.querySelectorAll('.turn').forEach(b=>b.hidden=true);g('count').textContent='Community';
- const p=g('panel');p.hidden=false;p.innerHTML=h+'<div class="row"><button class="sm" id="bk">Back to book</button></div>';g('bk').onclick=()=>render();return p}
+function P(h,ft=''){edit=false;g('text').hidden=true;g('editor').hidden=true;document.querySelectorAll('.turn').forEach(b=>b.hidden=true);g('count').textContent='Community';
+ const p=g('panel');p.hidden=false;p.innerHTML=h+'<div class="row foot">'+ft+'<button class="sm" id="bk">Back to book</button></div>';g('bk').onclick=()=>render();return p}
 const safe=f=>async(...a)=>{try{await f(...a)}catch(e){const m=String(e.message||e);P('<b>Something went wrong</b><small>'+esc(/row-level/.test(m)?'Too many posts in the last hour, or you are not allowed to do that.':m)+'</small>')}};
 const login=()=>sb.auth.signInWithOAuth({provider:'discord',options:{redirectTo:location.origin+location.pathname}});
 const need=()=>P('<b>Log in first</b><small>Use your Discord account so we know who is writing.</small><div class="row"><button class="sm" id="li">Log in with Discord</button></div>')&&(g('li').onclick=login);
@@ -34,7 +34,7 @@ async function refresh(){const s=(await sb.auth.getSession()).data.session;me=s?
  if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');g('bRev').textContent='\u{1F6E1}'+(c.count||'')}}
 function account(){if(!me)return need();P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><div class="row"><button class="sm" id="lo">Log out</button></div>`);
  g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()}}
-function suggest(){if(!me)return need();const n=cur,p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit this topic</label><label><input type="radio" name="k" value="new"> New subtopic</label></div><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page.</small><input id="sn" placeholder="Source / why? (optional)"><div class="row"><button class="sm" id="ss">${admin?'Publish':'Send to the owner'}</button></div>`);
+function suggest(){if(!me)return need();const n=cur,p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit this topic</label><label><input type="radio" name="k" value="new"> New subtopic</label></div><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page.</small><input id="sn" placeholder="Source / why? (optional)">`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
  bindRich('sx');
  const fill=()=>{const e=p.querySelector('[name=k]:checked').value==='edit';g('st').value=e?n.title:'';g('sa').value=e?n.aliases.join(', '):'';g('sx').value=e?n.text||'':'';g('sx')._up()};
  p.querySelectorAll('[name=k]').forEach(r=>r.onchange=fill);fill();
@@ -46,12 +46,12 @@ function suggest(){if(!me)return need();const n=cur,p=P(`<b>Suggest a change</b>
 const forum=safe(async all=>{let q=sb.from('threads').select('id,title,author').order('created_at',{ascending:false}).limit(40);if(!all)q=q.eq('topic_path',tp(cur));const d=E(await q);
  const el=P(`<b>Theories${all?'':' - '+esc(cur.title)}</b><div class="row"><button class="sm" id="fn">+ New thread</button><button class="sm" id="fa">${all?'This topic':'All topics'}</button></div>`+(d.length?d.map(t=>`<div class="th" data-id="${t.id}">${fmt(t.title)}<br><small>by ${esc(t.author)}</small></div>`).join(''):'<small>No threads yet.</small>'));
  el.querySelectorAll('.th').forEach(x=>x.onclick=()=>thread(+x.dataset.id));g('fa').onclick=()=>forum(!all);g('fn').onclick=()=>newThread(all)});
-function newThread(all){if(!me)return need();P(`<b>New thread</b><input id="tt" placeholder="Title (&amp; codes work)">${rich('tb','Your theory or question',130,1)}${TIPS}<div class="row"><button class="sm" id="ts">Post</button></div>`);bindRich('tb');
+function newThread(all){if(!me)return need();P(`<b>New thread</b><input id="tt" placeholder="Title (&amp; codes work)">${rich('tb','Your theory or question',130,1)}${TIPS}`,'<button class="sm" id="ts">Post</button>');bindRich('tb');
  g('ts').onclick=safe(async()=>{const t=g('tt').value.trim(),b=g('tb').value.trim();if(!t||!b)return alert('Title and text needed.');
   thread(E(await sb.from('threads').insert({author:nm(me),title:t,body:b,topic_path:all?'':tp(cur)}).select().single()).id)})}
 const thread=safe(async id=>{const t=E(await sb.from('threads').select('*').eq('id',id).single()),ps=E(await sb.from('posts').select('*').eq('thread_id',id).order('created_at'));
  const can=x=>me&&(admin||x.user_id===me.id),po=(x,d)=>`<div class="po"><small>${esc(x.author)}</small><br>${fmt(x.body)}${can(x)?` <button class="sm" data-d="${d}">Del</button>`:''}</div>`;
- const el=P(`<b>${fmt(t.title)}</b>`+po(t,'t')+ps.map(x=>po(x,x.id)).join('')+`${rich('rb','Reply... (&amp; codes work)',80,1)}<div class="row"><button class="sm" id="rs">Reply</button><button class="sm" id="rf">Forum</button></div>`);
+ const el=P(`<b>${fmt(t.title)}</b>`+po(t,'t')+ps.map(x=>po(x,x.id)).join('')+`${rich('rb','Reply... (&amp; codes work)',80,1)}`,'<button class="sm" id="rs">Reply</button><button class="sm" id="rf">Forum</button>');
  bindRich('rb');g('rf').onclick=()=>forum();
  g('rs').onclick=safe(async()=>{if(!me)return need();const b=g('rb').value.trim();if(!b)return;E(await sb.from('posts').insert({thread_id:id,author:nm(me),body:b}));thread(id)});
  el.querySelectorAll('[data-d]').forEach(b=>b.onclick=safe(async()=>{if(!confirm('Delete this?'))return;const th=b.dataset.d==='t';
