@@ -90,7 +90,10 @@ $('#bTree').onclick=()=>openTree();$('#q').oninput=tree;
 $('#tree').onclick=e=>{if(e.target.id==='tree'){e.target.hidden=true;pick=null}};
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowRight'&&!$('#next').disabled)$('#next').click();if(e.key==='ArrowLeft'&&!$('#prev').disabled)$('#prev').click();if(e.key==='Escape'){$('#tree').hidden=true;pick=null}});
 setInterval(()=>document.querySelectorAll('.k').forEach(e=>{const w=e.dataset.k;if(w)e.textContent=[...w].sort(()=>Math.random()-.5).join('')}),80);
-const fit=()=>{document.documentElement.style.setProperty('--z',Math.max(.6,Math.min(2,innerWidth/460,innerHeight/600)));if(!edit)render()};
+const fit=()=>{document.documentElement.style.setProperty('--z',Math.max(.6,Math.min(2,innerWidth/460,innerHeight/600)));
+ // A phone keyboard resizes the viewport. Re-rendering here would close an open
+ // community panel / editor, so only refresh the book page when no overlay is open.
+ if(!edit&&$('#panel').hidden&&$('#tree').hidden)render()};
 addEventListener('resize',fit);addEventListener('popstate',()=>{cur=fromHash();pg=0;render()});
 function nodeAt(p){let n=ROOT;for(const s of p.split('/').filter(Boolean)){n=n.children.find(c=>slug(c.title)===s);if(!n)return null}return n}
 function applySug(s){const n=nodeAt(s.topic_path);if(!n)return false;

@@ -1,7 +1,28 @@
 const Comm=(()=>{
 const C=window.CFG||{},on=!!(C.SUPABASE_URL&&C.SUPABASE_KEY&&window.supabase),g=id=>document.getElementById(id);
-const sb=on?supabase.createClient(C.SUPABASE_URL,C.SUPABASE_KEY,{auth:{flowType:'pkce'}}):null;
-let me=null,admin=false;
+const SKEY=(()=>{try{return 'sb-'+new URL(C.SUPABASE_URL).hostname.split('.')[0]+'-auth-token'}catch(e){return ''}})();
+// auth-js deletes the stored session when a token refresh is rate-limited
+// (429/408/409), even though those statuses say "try again later" and never
+// evaluated the refresh token. Phones and desktops sharing an IP can empty
+// that bucket, which makes the whole login vanish. Give the PKCE exchange a
+// few retries, and turn a rate-limited refresh into a transient network error
+// so auth-js keeps the session instead of signing the user out.
+let refreshBlockedUntil=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const sbFetch=on?async(input,init)=>{const url=typeof input==='string'?input:(input&&input.url)||''
+ ,token=/\/auth\/v1\/token\b/.test(url),refresh=token&&/[?&]grant_type=refresh_token\b/.test(url),pkce=token&&/[?&]grant_type=pkce\b/.test(url);
+ if(refresh&&Date.now()<refreshBlockedUntil)throw new TypeError('Auth refresh is cooling down after a rate limit');
+ for(let attempt=0;;attempt++){const res=await fetch(input,init);
+  if(!token||(res.status!==408&&res.status!==409&&res.status!==429))return res;
+  if(pkce&&attempt<2){await sleep(2000*(attempt+1));continue}
+  if(refresh)refreshBlockedUntil=Date.now()+30000;
+  throw new TypeError('Auth token request temporarily rate limited ('+res.status+')')}
+}:null;
+const sb=on?supabase.createClient(C.SUPABASE_URL,C.SUPABASE_KEY,{auth:{flowType:'pkce'},global:sbFetch?{fetch:sbFetch}:undefined}):null;
+let me=null,admin=false,authTick=0,adminFor=null;
+// A rate-limited refresh keeps the session in localStorage. Use it to keep the
+// user visibly logged in until the background refresh succeeds again.
+function storedUser(){if(!SKEY)return null;try{const v=JSON.parse(localStorage.getItem(SKEY)||'null');return (v&&(v.user||(v.currentSession||{}).user))||null}catch(e){return null}}
 const nm=u=>((u.user_metadata||{}).full_name||(u.user_metadata||{}).name||'Player').slice(0,60);
 const E=r=>{if(r.error)throw r.error;return r.data},tp=n=>pathOf(n).slice(1);
 const fmt=t=>toks(t||'',1).map(x=>x.h).join('');
@@ -28,10 +49,21 @@ function P(h,ft=''){edit=false;g('text').hidden=true;g('editor').hidden=true;doc
 const safe=f=>async(...a)=>{try{await f(...a)}catch(e){const m=String(e.message||e);P('<b>Something went wrong</b><small>'+esc(/row-level/.test(m)?'Too many posts in the last hour, or you are not allowed to do that.':m)+'</small>')}};
 const login=()=>sb.auth.signInWithOAuth({provider:'discord',options:{redirectTo:location.origin+location.pathname}});
 const need=()=>P('<b>Log in first</b><small>Use your Discord account so we know who is writing.</small><div class="row"><button class="sm" id="li">Log in with Discord</button></div>')&&(g('li').onclick=login);
-async function refresh(){const s=(await sb.auth.getSession()).data.session;me=s?s.user:null;admin=false;
- if(me){const r=await sb.from('admins').select('user_id').eq('user_id',me.id);admin=!!(r.data&&r.data.length)}
- g('bUser').title=me?nm(me)+' (account)':'Log in with Discord';g('bRev').hidden=!admin;g('bSave').hidden=!admin;
- if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');g('bRev').textContent='\u{1F6E1}'+(c.count||'')}}
+function paintAuth(){g('bUser').title=me?nm(me)+' (account)':'Log in with Discord';g('bRev').hidden=!admin;g('bSave').hidden=!admin}
+async function refresh(session){const tick=++authTick;
+ if(session===undefined){try{const r=await sb.auth.getSession();session=r.data.session;
+   if(!session&&r.error){const u=storedUser();session=u?{user:u}:null}
+  }catch(e){const u=storedUser();session=u?{user:u}:null}}
+ if(tick!==authTick)return;
+ const id=session&&session.user?session.user.id:null;
+ me=session?session.user:null;
+ if(!id){admin=false;adminFor=null}else if(id!==adminFor){admin=false}
+ paintAuth();
+ if(!me||!session.access_token||adminFor===me.id)return;
+ try{const r=await sb.from('admins').select('user_id').eq('user_id',me.id);if(tick!==authTick)return;
+  admin=!!(r.data&&r.data.length);adminFor=me.id;paintAuth();
+  if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');if(tick===authTick)g('bRev').textContent='\u{1F6E1}'+(c.count||'')}
+ }catch(e){/* an admin lookup failure must never log the user out */}}
 function account(){if(!me)return need();P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><div class="row"><button class="sm" id="lo">Log out</button></div>`);
  g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()}}
 function suggest(){if(!me)return need();const n=cur,p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit this topic</label><label><input type="radio" name="k" value="new"> New subtopic</label></div><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page.</small><input id="sn" placeholder="Source / why? (optional)">`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
@@ -66,5 +98,18 @@ const review=safe(async()=>{if(!admin)return;const d=E(await sb.from('suggestion
  g('ar').onclick=safe(async()=>{E(await sb.from('suggestions').update({status:'merged'}).eq('status','accepted'));review()})});
 async function accepted(){return E(await sb.from('suggestions').select('*').eq('status','accepted').order('reviewed_at'))}
 function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum').onclick=()=>forum();g('bRev').onclick=review;
- sb.auth.onAuthStateChange(()=>setTimeout(refresh,0));refresh()}
+ // Use the session from the event instead of calling getSession() again: each
+ // extra getSession() can trigger another refresh and race the one in flight.
+ sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>refresh(session),0));
+ // getSession() waits for the startup token refresh, and while a refresh is
+ // being retried (e.g. during the rate-limit backoff) that can take seconds.
+ // Paint the stored account right away so a logged-in user never sees the
+ // logged-out button while the session is being verified in the background.
+ const su=storedUser();if(su)refresh({user:su});
+ (async()=>{let s=null;try{const r=await sb.auth.getSession();s=r.data.session;
+   if(!s&&r.error){const u=storedUser();s=u?{user:u}:null}
+  }catch(e){const u=storedUser();s=u?{user:u}:null}
+  if(!s||!s.access_token){const code=new URL(location.href).searchParams.get('code');
+   if(code){try{const r=await sb.auth.exchangeCodeForSession(code);if(r.data.session)s=r.data.session}catch(e){console.warn('[auth] Discord login exchange failed',e)}}}
+  refresh(s)})()}
 return{on,init,accepted}})();
