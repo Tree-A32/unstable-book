@@ -79,3 +79,6 @@ body{overflow:hidden}
 #crumbs,#done{display:none}
 .tb button{min-width:30px;height:30px}
 }
+.po,.th,.sg,.pv{overflow-wrap:anywhere;word-break:break-word;min-width:0}
+#bContrib{position:fixed;top:8px;left:8px;width:auto;padding:4px 8px;font-size:14px;z-index:5}
+@media (max-width:700px),(pointer:coarse) and (max-height:520px){#stage{padding-top:42px}}
