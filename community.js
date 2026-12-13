@@ -41,26 +41,37 @@ const when=t=>{try{return new Date(t).toLocaleString([],{dateStyle:'medium',time
 const TIPS='<small>Tips: select text, then click a color or B / I / U / S (bold, italic, underline, strike) to wrap it. ? scrambles, R resets. The grey &amp; codes are only markers: delete one to remove its effect. [[Topic]] or [[Topic|shown text]] links to a topic or alias.</small>';
 // ---- rich editor: transparent textarea over a styled mirror, so & codes show their effect ----
 function hl(t){let c='0',f=[],o='';
- for(const m of t.matchAll(/&([0-9a-fk-or])|§([0-9a-fk-or])|\[\[[^\]\n]*\]\]|\[page\]|[^&§\[]+|[\s\S]/gi)){const s=m[0],k=(m[1]||m[2]||'').toLowerCase();
+ for(const m of t.matchAll(/&([0-9a-fk-or])|§([0-9a-fk-or])|\[\[[^\]\n]*\]\]|\[img:[^\]\n]*\]|\[page\]|[^&§\[]+|[\s\S]/gi)){const s=m[0],k=(m[1]||m[2]||'').toLowerCase();
   if(k){o+=`<span class="cd">${esc(s)}</span>`;if(k==='r'){c='0';f=[]}else if(/[0-9a-f]/.test(k)){c=k;f=[]}else f.push({l:'b',o:'i',n:'u',m:'s',k:'k'}[k])}
   else if(s.startsWith('[['))o+=`<span class="lk2">${esc(s)}</span>`;
-  else if(s==='[page]')o+=`<span class="cd">${s}</span>`;
+  else if(s==='[page]'||s.startsWith('[img:'))o+=`<span class="cd">${esc(s)}</span>`;
   else o+=`<span class="c${c} ${f.join(' ')}">${esc(s)}</span>`}
  return o+'\u200b'}
-const rich=(id,ph,h,noPg,max)=>`<div class="tb">${noPg?TB.replace(/<button data-i="\[page\]".*?<\/button>/,''):TB}</div><div class="ed" style="height:${h}px"><div class="edin"><div class="mir"></div><textarea id="${id}" placeholder="${ph}" spellcheck="false"${max?` maxlength="${max}"`:''}></textarea></div></div>${max?`<small id="${id}c" style="text-align:right"></small>`:''}`;
+const rich=(id,ph,h,noPg,max)=>`<div class="tb">${noPg?TB.replace(/<button data-i="\[page\]".*?<\/button>/,''):TB}<button data-i="img" title="Attach an image or GIF (max 2 MB)" style="padding:0 4px">Img</button></div><div class="ed" style="height:${h}px"><div class="edin"><div class="mir"></div><textarea id="${id}" placeholder="${ph}" spellcheck="false"${max?` maxlength="${max}"`:''}></textarea></div></div>${max?`<small id="${id}c" style="text-align:right"></small>`:''}`;
 function ins(ta,c){const a=ta.selectionStart,b=ta.selectionEnd,s=ta.value.slice(a,b);
  ta.setRangeText(c[0]==='&'&&s?c+s+'&r':c==='[page]'?'\n[page]\n':c,a,b,'end');ta.focus();ta._up()}
+function upload(ta,btn){if(!me)return need();
+ const f=document.createElement('input');f.type='file';f.accept='image/png,image/jpeg,image/gif,image/webp';
+ f.onchange=async()=>{const file=f.files[0];if(!file)return;
+  const ext={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'}[file.type];
+  if(!ext)return alert('Please use a PNG, JPG, GIF or WebP image.');if(file.size>2097152)return alert('Images can be 2 MB at most.');
+  const old=btn.textContent;btn.textContent='...';
+  try{const path=`${me.id}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+   E(await sb.storage.from('images').upload(path,file,{contentType:file.type,cacheControl:'31536000'}));
+   ta.setSelectionRange(ta.selectionEnd,ta.selectionEnd);ins(ta,`\n[img:${sb.storage.from('images').getPublicUrl(path).data.publicUrl}]\n`)}
+  catch(e){alert('Upload failed: '+(e.message||e))}btn.textContent=old};
+ f.click()}
 function bindRich(id){const ta=g(id),ed=ta.closest('.ed'),mir=ed.querySelector('.mir');
  ta._up=()=>{mir.innerHTML=hl(ta.value);const cn=g(id+'c');if(cn)cn.textContent=ta.value.length+' / '+ta.maxLength;ta.style.height='0';ta.style.height=Math.max(ta.scrollHeight,ed.clientHeight)+'px'};
  ta.addEventListener('input',ta._up);
- ed.previousElementSibling.querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=b.dataset.i;if(c!=='[[')return ins(ta,c);
+ ed.previousElementSibling.querySelectorAll('button').forEach(b=>b.onclick=()=>{const c=b.dataset.i;if(c==='img')return upload(ta,b);if(c!=='[[')return ins(ta,c);
   const s=ta.value.slice(ta.selectionStart,ta.selectionEnd);openTree(n=>ins(ta,`[[${n.title}${s&&s!==n.title?'|'+s:''}]]`),'Link to which topic?')});
  ta._up()}
 function P(h,ft=''){edit=false;g('text').hidden=true;g('editor').hidden=true;document.querySelectorAll('.turn').forEach(b=>b.hidden=true);g('count').textContent='Community';
  const p=g('panel');p.hidden=false;p.innerHTML=h+'<div class="row foot">'+ft+'<button class="sm" id="bk">Back to book</button></div>';g('bk').onclick=()=>render();return p}
 const safe=f=>async(...a)=>{try{await f(...a)}catch(e){const m=String(e.message||e);P('<b>Something went wrong</b><small>'+esc(/row-level/.test(m)?'Too many posts in the last hour, or you are not allowed to do that.':m)+'</small>')}};
 const login=()=>sb.auth.signInWithOAuth({provider:'discord',options:{redirectTo:location.origin+location.pathname}});
-const need=()=>P('<b>Log in first</b><small>Use your Discord account so we know who is writing.</small><div class="row"><button class="sm" id="li">Log in with Discord</button></div>')&&(g('li').onclick=login);
+const need=()=>loginPanel();
 function paintAuth(){g('bUser').title=me?nm(me)+' (account)':'Log in with Discord';g('bRev').hidden=!admin;g('bSave').hidden=!admin}
 async function refresh(session){const tick=++authTick;
  if(session===undefined){try{const r=await sb.auth.getSession();session=r.data.session;
@@ -86,6 +97,20 @@ async function refresh(session){const tick=++authTick;
   adminFor=me.id;adminToken=session.access_token;paintAuth();
   if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');if(tick===authTick)g('bRev').textContent='\u{1F6E1}'+(c.count||'')}
  }catch(e){/* an admin lookup failure must never log the user out */}}
+const okName=v=>/^[\p{L}\p{N} _.\-]{3,24}$/u.test(v),nameOf=u=>(u.user_metadata||{}).full_name||(u.user_metadata||{}).name||'';
+function askName(){P(`<b>Pick a username</b><small>It is shown next to your posts and edits (3-24 letters, numbers, spaces, _ - .).</small><input id="an2" maxlength="24" placeholder="Username">`,`<button class="sm" id="as2">Save</button>`);
+ g('as2').onclick=async()=>{const v=g('an2').value.trim();if(!okName(v))return alert('Please use 3-24 letters, numbers, spaces, _ - or .');
+  const r=await sb.auth.updateUser({data:{full_name:v}});if(r.error)return alert(r.error.message);me=r.data.user;render()}}
+function loginPanel(){P(`<b>Log in</b><small>Use Discord, or get a one-time code by email.</small><div class="row"><button class="sm" id="li">Log in with Discord</button></div><input id="le" type="email" autocomplete="email" placeholder="Email address"><input id="lu" maxlength="24" placeholder="Username (only for new accounts)"><div class="row"><button class="sm" id="lc">Email me a code</button></div><div id="lcode" hidden><small>Check your inbox (and spam) and type the code here.</small><input id="lk" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code"><div class="row"><button class="sm" id="lv">Log in</button></div></div>`);
+ g('li').onclick=login;
+ g('lc').onclick=async()=>{const email=g('le').value.trim().toLowerCase(),name=g('lu').value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return alert('Please enter a valid email address.');
+  if(name&&!okName(name))return alert('Usernames: 3-24 letters, numbers, spaces, _ - or .');
+  g('lc').disabled=true;const r=await sb.auth.signInWithOtp({email,options:{data:name?{full_name:name}:{}}});g('lc').disabled=false;
+  if(r.error)return alert(r.error.message);g('lcode').hidden=false;g('lk').focus()};
+ g('lv').onclick=async()=>{const email=g('le').value.trim().toLowerCase(),token=g('lk').value.replace(/\s/g,'');if(!token)return;
+  const r=await sb.auth.verifyOtp({email,token,type:'email'});if(r.error)return alert(r.error.message);
+  const u=r.data.user;if(u&&!nameOf(u)){me=u;askName()}else render()}}
 function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),s=v&&(v.currentSession||v);
  if(!s||!s.access_token)return{has:false};
  const b=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
@@ -93,11 +118,13 @@ function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),
  return{has:true,exp:p.exp||0,now:Math.floor(Date.now()/1000)}}catch(e){return{has:false}}}
 function account(){if(!me)return need();const t=tokenInfo(),bad=!t.has||t.exp<=t.now,
  st=!t.has?'<b>no session token</b>':t.exp>t.now?'valid for '+Math.max(1,Math.round((t.exp-t.now)/60))+' min':'<b>expired '+Math.max(1,Math.round((t.now-t.exp)/60))+' min ago</b>';
- P(`<b>${esc(nm(me))}</b><small>Logged in with Discord.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
+ P(`<b>${esc(nm(me))}</b><small>Logged in${me.app_metadata&&me.app_metadata.provider==='email'?' by email':' with Discord'}.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><input id="an" maxlength="24" value="${esc(nm(me))}"><div class="row"><button class="sm" id="ans">Save username</button></div><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
+ g('ans').onclick=async()=>{const v=g('an').value.trim();if(!okName(v))return alert('Please use 3-24 letters, numbers, spaces, _ - or .');
+  const r=await sb.auth.updateUser({data:{full_name:v}});if(r.error)return alert(r.error.message);me=r.data.user;account()};
  g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()};
  const li=bad&&g('li2');if(li)li.onclick=()=>{lastAuthError=null;sb.auth.signOut().finally(login)}}
 function suggest(){if(!me)return need();const n=cur,top=!parent.get(n);let dest=null;
- const p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit</label><label><input type="radio" name="k" value="new"> New subtopic</label>${top?'':'<label><input type="radio" name="k" value="move"> Move</label>'}</div><div id="ef"><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page.</small></div><div id="mf" hidden><small>Move "${esc(n.title)}" with everything inside it into another topic.</small><div class="row"><button class="sm" id="pk">Choose new parent...</button></div><small id="dst">Nothing chosen yet.</small></div><input id="sn" placeholder="Source / why? (optional)">`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
+ const p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit</label><label><input type="radio" name="k" value="new"> New subtopic</label>${top?'':'<label><input type="radio" name="k" value="move"> Move</label>'}</div><div id="ef"><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page. Img attaches a picture or GIF (own line: [img:link|caption]).</small></div><div id="mf" hidden><small>Move "${esc(n.title)}" with everything inside it into another topic.</small><div class="row"><button class="sm" id="pk">Choose new parent...</button></div><small id="dst">Nothing chosen yet.</small></div><input id="sn" placeholder="Source / why? (optional)">`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
  bindRich('sx');
  const kind=()=>p.querySelector('[name=k]:checked').value;
  const fill=()=>{const k=kind(),e=k==='edit';g('ef').hidden=k==='move';g('mf').hidden=k!=='move';g('st').value=e?n.title:'';g('sa').value=e?n.aliases.join(', '):'';g('sx').value=e?n.text||'':'';g('sx')._up()};

@@ -15,6 +15,7 @@ function reindex(){M={};const A=all();A.forEach(n=>M['@'+pathOf(n).slice(1)]=n);
 const save=()=>reindex();
 const strip=t=>(t||'').replace(/[&§][0-9a-fk-or]|\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[page\]/gi,'$1').replace(/\s+/g,' ').slice(0,90);
 function fromHash(){let n=ROOT;for(const s of location.hash.replace('#/','').split('/').filter(Boolean)){n=n.children.find(c=>slug(c.title)===s);if(!n)return ROOT}return n}
+const okImg=u=>{const b=(window.CFG||{}).SUPABASE_URL||'';return !!(b&&u.startsWith(b+'/storage/v1/object/public/images/'))||/^assets\/[\w\-.\/]+$/.test(u)};
 function toks(text,fx){const T=[];let c='0',f=new Set();text=text.replace(/§/g,'&');
  const push=(w,l)=>{const k=`c${c} ${[...f].join(' ')}`;
   if(!l)return T.push({h:`<span class="${k}"${f.has('k')?` data-k="${esc(w)}"`:''}>${esc(w)}</span>`});
@@ -24,7 +25,9 @@ function toks(text,fx){const T=[];let c='0',f=new Set();text=text.replace(/§/g,
   }
   const ok=l.n;
   T.push({h:`<a class="${k} lk${ok?'':' miss'}" data-t="${esc(l.t)}" title="${esc(ok?ok.title+': '+strip(ok.text):'Missing topic - click to create it')}">${esc(w)}</a>`})};
- text.split('\n').forEach((line,li)=>{if(li)T.push({h:'<br>',br:1});if(line.trim()==='[page]')return T.push({h:'',pb:1});
+ text.split('\n').forEach((line,li)=>{if(li&&!(T.length&&T[T.length-1].img))T.push({h:'<br>',br:1});if(line.trim()==='[page]')return T.push({h:'',pb:1});
+  const im=line.trim().match(/^\[img:([^\]|]+)(?:\|([^\]]*))?\]$/);
+  if(im&&okImg(im[1].trim())){const u=esc(im[1].trim()),cp=im[2]||'';return T.push({img:1,h:`<span class="imgbox" data-src="${u}"><img src="${u}" alt="${esc(cp)}" loading="lazy">${cp?`<span class="cap">${esc(cp)}</span>`:''}</span>`})}
   let w='',i=0;const fl=()=>{if(w)push(w);w=''};
   while(i<line.length){const ch=line[i];
    if(ch==='&'&&/[0-9a-fk-or]/i.test(line[i+1]||'')){fl();const k=line[i+1].toLowerCase();
@@ -71,7 +74,9 @@ function render(){
  $('#text').innerHTML=pages[pg];$('#count').textContent=`Page ${pg+1} of ${pages.length}`;
  $('#prev').disabled=pg===0;$('#next').disabled=pg>=pages.length-1}
 $('#prev').onclick=()=>{pg--;render()};$('#next').onclick=()=>{pg++;render()};
-$('#panel').onclick=$('#text').onclick=e=>{const t=e.target.dataset&&e.target.dataset.t;if(!t)return;
+$('#panel').onclick=$('#text').onclick=e=>{const ib=e.target.closest&&e.target.closest('.imgbox');
+ if(ib){let o=document.getElementById('lb');if(!o){o=document.createElement('div');o.id='lb';o.onclick=()=>o.hidden=true;document.body.append(o)}o.innerHTML='<img src="'+esc(ib.dataset.src)+'">';o.hidden=false;return}
+ const t=e.target.dataset&&e.target.dataset.t;if(!t)return;
  if(/^https?:\/\//i.test(t))return window.open(t,'_blank','noopener');
  const n=res(t);if(n)return go(n);
  if(confirm(`"${t}" does not exist yet. Create it inside "${cur.title}"?`)){const c={title:t,text:'',children:[],aliases:[]};cur.children.push(c);save();edit=true;go(c)}};
@@ -107,3 +112,7 @@ function applySug(s){const n=nodeAt(s.topic_path);if(!n)return false;
  if(Comm.on){Comm.init();try{(await Promise.race([Comm.accepted(),new Promise(r=>setTimeout(()=>r([]),3000))])).forEach(applySug)}catch(e){}}
  else{document.querySelectorAll('.comm').forEach(b=>b.hidden=true);$('#bSave').hidden=false}
  walk(ROOT);reindex();cur=fromHash();if(document.fonts)await document.fonts.ready;fit()})();
+
+const FS=[['Normal',16],['Large',20],['Extra large',24]];let fi=0;try{fi=Math.min(2,Math.max(0,+localStorage.getItem('unstable-fs')||0))}catch(e){}
+const setFs=()=>{document.documentElement.style.setProperty('--fs',FS[fi][1]+'px');const b=$('#bFont');b.title='Text size: '+FS[fi][0]+' (click to change)';b.style.fontSize=[12,15,18][fi]+'px'};
+setFs();$('#bFont').onclick=()=>{fi=(fi+1)%3;try{localStorage.setItem('unstable-fs',fi)}catch(e){}setFs();if($('#panel').hidden)render()};
