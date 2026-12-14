@@ -102,6 +102,7 @@ const fit=()=>{document.documentElement.style.setProperty('--z',Math.max(.6,Math
 addEventListener('resize',fit);addEventListener('popstate',()=>{cur=fromHash();pg=0;render()});
 function nodeAt(p){let n=ROOT;for(const s of p.split('/').filter(Boolean)){n=n.children.find(c=>slug(c.title)===s);if(!n)return null}return n}
 function applySug(s){const n=nodeAt(s.topic_path);if(!n)return false;
+ if(s.kind==='delete'){walk(ROOT);const p=parent.get(n);if(!p||p.children.indexOf(n)<0)return false;p.children.splice(p.children.indexOf(n),1);return true}
  if(s.kind==='move'){walk(ROOT);const d=s.dest_path?nodeAt(s.dest_path):null,p=parent.get(n);
   if(!d||!p||inside(d,n)||p.children.indexOf(n)<0||d.children.some(c=>c!==n&&slug(c.title)===slug(n.title)))return false;
   p.children.splice(p.children.indexOf(n),1);d.children.push(n);return true}

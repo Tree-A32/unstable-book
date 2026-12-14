@@ -34,7 +34,12 @@ let me=null,admin=false,authTick=0,adminFor=null,adminToken=null,lastAuthError=n
 // A rate-limited refresh keeps the session in localStorage. Use it to keep the
 // user visibly logged in until the background refresh succeeds again.
 function storedUser(){if(!SKEY)return null;try{const v=JSON.parse(localStorage.getItem(SKEY)||'null');return (v&&(v.user||(v.currentSession||{}).user))||null}catch(e){return null}}
-const nm=u=>((u.user_metadata||{}).full_name||(u.user_metadata||{}).name||'Player').slice(0,60);
+let prof=null,profFor=null;
+const nm=u=>((prof&&me&&u&&u.id===me.id&&prof.username)||(u.user_metadata||{}).full_name||(u.user_metadata||{}).name||'Player').slice(0,60);
+async function loadProf(id){if(profFor===id)return;profFor=id;try{const r=await sb.from('profiles').select('*').eq('user_id',id).maybeSingle();if(me&&me.id===id){prof=r.data||null;paintAuth()}}catch(e){profFor=null}}
+async function names(rows){const ids=[...new Set(rows.map(r=>r.user_id))];if(!ids.length)return{};const d=E(await sb.from('profiles').select('user_id,username').in('user_id',ids));return Object.fromEntries(d.map(x=>[x.user_id,x.username]))}
+const showProfile=u0=>safe(async uid=>{const r=await sb.from('profiles').select('*').eq('user_id',uid).maybeSingle();E(r);const x=r.data;
+ P(x?`<b>${esc(x.username)}</b>${x.bio?`<div class="po">${fmt(x.bio)}</div>`:''}`+((x.links||[]).map(l=>/^https:\/\//i.test(l.url)?`<div class="po"><a class="lk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(l.label)}</a><br><small>${esc(l.url.replace(/^https:\/\//i,'').slice(0,40))}</small></div>`:'').join('')||'<small>No links yet.</small>'):'<b>Player</b><small>This player has not made a profile yet.</small>')})(u0);
 const E=r=>{if(r.error)throw r.error;return r.data},tp=n=>pathOf(n).slice(1);
 const fmt=t=>toks(t||'',1).map(x=>x.h).join('');
 const when=t=>{try{return new Date(t).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}catch(e){return ''}};
@@ -82,6 +87,7 @@ async function refresh(session){const tick=++authTick;
  me=session?session.user:null;
  if(!id){admin=false;adminFor=null;adminToken=null}else if(id!==adminFor){admin=false;adminToken=null}
  paintAuth();
+ if(me)loadProf(me.id);else{prof=null;profFor=null}
  // Re-check whenever the access token changes, so a check that ran while the
  // token was expired/rate-limited is not cached for the rest of the page.
  if(!me||(adminFor===me.id&&adminToken===session.access_token))return;
@@ -98,9 +104,16 @@ async function refresh(session){const tick=++authTick;
   if(admin){const c=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('status','pending');if(tick===authTick)g('bRev').textContent='\u{1F6E1}'+(c.count||'')}
  }catch(e){/* an admin lookup failure must never log the user out */}}
 const okName=v=>/^[\p{L}\p{N} _.\-]{3,24}$/u.test(v),nameOf=u=>(u.user_metadata||{}).full_name||(u.user_metadata||{}).name||'';
-function askName(){P(`<b>Pick a username</b><small>It is shown next to your posts and edits (3-24 letters, numbers, spaces, _ - .).</small><input id="an2" maxlength="24" placeholder="Username">`,`<button class="sm" id="as2">Save</button>`);
- g('as2').onclick=async()=>{const v=g('an2').value.trim();if(!okName(v))return alert('Please use 3-24 letters, numbers, spaces, _ - or .');
-  const r=await sb.auth.updateUser({data:{full_name:v}});if(r.error)return alert(r.error.message);me=r.data.user;render()}}
+function askName(pre){P(`<b>Pick a username</b><small>It is shown next to your posts and edits (3-24 letters, numbers, spaces, _ - .). Names are unique.</small><input id="an2" maxlength="24" placeholder="Username" value="${esc(pre||'')}">`,`<button class="sm" id="as2">Save</button>`);
+ g('as2').onclick=()=>saveProfile(g('an2').value,'','',()=>render())}
+async function saveProfile(name,bio,links,after){name=name.trim();if(!okName(name))return alert('Username: 3-24 letters, numbers, spaces, _ - or .');
+ const L=[];for(const ln of links.split('\n')){const t=ln.trim();if(!t)continue;const i=t.indexOf('|'),label=(i<0?'':t.slice(0,i)).trim().slice(0,30),url=(i<0?t:t.slice(i+1)).trim();
+  if(!/^https:\/\/\S+$/i.test(url))return alert('Links must look like: Label | https://...  (one per line, https only).');
+  L.push({label:label||(()=>{try{return new URL(url).hostname}catch(e){return 'link'}})(),url:url.slice(0,300)})}
+ if(L.length>6)return alert('At most 6 links.');
+ const b=bio.trim().slice(0,300)||null,r=await sb.from('profiles').upsert({user_id:me.id,username:name,bio:b,links:L,updated_at:new Date().toISOString()});
+ if(r.error)return alert(r.error.code==='23505'?'That username is already taken.':r.error.message);
+ prof={user_id:me.id,username:name,bio:b,links:L};profFor=me.id;paintAuth();(after||account)()}
 function loginPanel(){P(`<b>Log in</b><small>Use Discord, or get a one-time code by email.</small><div class="row"><button class="sm" id="li">Log in with Discord</button></div><input id="le" type="email" autocomplete="email" placeholder="Email address"><input id="lu" maxlength="24" placeholder="Username (only for new accounts)"><div class="row"><button class="sm" id="lc">Email me a code</button></div><div id="lcode" hidden><small>Check your inbox (and spam) and type the code here.</small><input id="lk" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code"><div class="row"><button class="sm" id="lv">Log in</button></div></div>`);
  g('li').onclick=login;
  g('lc').onclick=async()=>{const email=g('le').value.trim().toLowerCase(),name=g('lu').value.trim();
@@ -110,7 +123,7 @@ function loginPanel(){P(`<b>Log in</b><small>Use Discord, or get a one-time code
   if(r.error)return alert(r.error.message);g('lcode').hidden=false;g('lk').focus()};
  g('lv').onclick=async()=>{const email=g('le').value.trim().toLowerCase(),token=g('lk').value.replace(/\s/g,'');if(!token)return;
   const r=await sb.auth.verifyOtp({email,token,type:'email'});if(r.error)return alert(r.error.message);
-  const u=r.data.user;if(u&&!nameOf(u)){me=u;askName()}else render()}}
+  const u=r.data.user;if(u){me=u;const pr=await sb.from('profiles').select('user_id').eq('user_id',u.id).maybeSingle();if(!pr.data)return askName(nameOf(u))}render()}}
 function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),s=v&&(v.currentSession||v);
  if(!s||!s.access_token)return{has:false};
  const b=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
@@ -118,42 +131,42 @@ function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),
  return{has:true,exp:p.exp||0,now:Math.floor(Date.now()/1000)}}catch(e){return{has:false}}}
 function account(){if(!me)return need();const t=tokenInfo(),bad=!t.has||t.exp<=t.now,
  st=!t.has?'<b>no session token</b>':t.exp>t.now?'valid for '+Math.max(1,Math.round((t.exp-t.now)/60))+' min':'<b>expired '+Math.max(1,Math.round((t.now-t.exp)/60))+' min ago</b>';
- P(`<b>${esc(nm(me))}</b><small>Logged in${me.app_metadata&&me.app_metadata.provider==='email'?' by email':' with Discord'}.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><input id="an" maxlength="24" value="${esc(nm(me))}"><div class="row"><button class="sm" id="ans">Save username</button></div><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
- g('ans').onclick=async()=>{const v=g('an').value.trim();if(!okName(v))return alert('Please use 3-24 letters, numbers, spaces, _ - or .');
-  const r=await sb.auth.updateUser({data:{full_name:v}});if(r.error)return alert(r.error.message);me=r.data.user;account()};
+ P(`<b>${esc(nm(me))}</b><small>Logged in${me.app_metadata&&me.app_metadata.provider==='email'?' by email':' with Discord'}.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><input id="an" maxlength="24" placeholder="Username" value="${esc(nm(me))}"><textarea id="ab" style="height:56px" maxlength="300" placeholder="About you (optional)">${esc((prof&&prof.bio)||'')}</textarea><textarea id="al" style="height:56px" placeholder="Links, one per line: Label | https://...">${esc(((prof&&prof.links)||[]).map(l=>l.label+' | '+l.url).join('\n'))}</textarea><div class="row"><button class="sm" id="ans">Save profile</button></div><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
+ g('ans').onclick=()=>saveProfile(g('an').value,g('ab').value,g('al').value);
  g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()};
  const li=bad&&g('li2');if(li)li.onclick=()=>{lastAuthError=null;sb.auth.signOut().finally(login)}}
-function suggest(){if(!me)return need();const n=cur,top=!parent.get(n);let dest=null;
- const p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit</label><label><input type="radio" name="k" value="new"> New subtopic</label>${top?'':'<label><input type="radio" name="k" value="move"> Move</label>'}</div><div id="ef"><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page. Img attaches a picture or GIF (own line: [img:link|caption]).</small></div><div id="mf" hidden><small>Move "${esc(n.title)}" with everything inside it into another topic.</small><div class="row"><button class="sm" id="pk">Choose new parent...</button></div><small id="dst">Nothing chosen yet.</small></div><input id="sn" placeholder="Source / why? (optional)">`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
+function suggest(){if(!me)return need();const n=cur,top=!parent.get(n);let dest=null;const cnt=x=>x.children.reduce((a,k)=>a+1+cnt(k),0);
+ const p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit</label><label><input type="radio" name="k" value="new"> New subtopic</label>${top?'':'<label><input type="radio" name="k" value="move"> Move</label><label><input type="radio" name="k" value="delete"> Delete</label>'}</div><div id="ef"><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page. Img attaches a picture or GIF (own line: [img:link|caption]).</small></div><div id="df" hidden><small>Remove "${esc(n.title)}" and everything inside it (${cnt(n)} subtopic${cnt(n)===1?'':'s'}). A reviewer has to approve this.</small></div><div id="mf" hidden><small>Move "${esc(n.title)}" with everything inside it into another topic.</small><div class="row"><button class="sm" id="pk">Choose new parent...</button></div><small id="dst">Nothing chosen yet.</small></div><input id="sn" placeholder="Source / why? (optional)">`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
  bindRich('sx');
  const kind=()=>p.querySelector('[name=k]:checked').value;
- const fill=()=>{const k=kind(),e=k==='edit';g('ef').hidden=k==='move';g('mf').hidden=k!=='move';g('st').value=e?n.title:'';g('sa').value=e?n.aliases.join(', '):'';g('sx').value=e?n.text||'':'';g('sx')._up()};
+ const fill=()=>{const k=kind(),e=k==='edit';g('ef').hidden=k==='move'||k==='delete';g('mf').hidden=k!=='move';g('df').hidden=k!=='delete';g('st').value=e?n.title:'';g('sa').value=e?n.aliases.join(', '):'';g('sx').value=e?n.text||'':'';g('sx')._up()};
  p.querySelectorAll('[name=k]').forEach(r=>r.onchange=fill);fill();
  g('pk').onclick=()=>openTree(t=>{if(inside(t,n))return alert('A topic cannot go inside itself.');dest=t;g('dst').textContent='New place: '+tp(t)+' ('+t.title+')'},'Move "'+n.title+'" into which topic?');
  g('ss').onclick=safe(async()=>{const k=kind(),t=g('st').value.trim(),x=g('sx').value,a=g('sa').value;
-  if(k==='move'){if(!dest)return alert('Choose the new parent first.');if(parent.get(n)===dest)return alert('It is already in that topic.');
+  if(k==='delete'){if(!confirm('Really delete "'+n.title+'" and everything inside it?'))return}
+  else if(k==='move'){if(!dest)return alert('Choose the new parent first.');if(parent.get(n)===dest)return alert('It is already in that topic.');
    if(dest.children.some(c=>c!==n&&slug(c.title)===slug(n.title)))return alert('That topic already has a subtopic with this name.')}
   else{if(!t)return alert('Please give a title.');if(k==='edit'&&t===n.title&&x===(n.text||'')&&a===n.aliases.join(', '))return alert('Nothing changed yet.')}
-  const row=k==='move'?{kind:'move',dest_path:tp(dest),title:n.title,text:null,aliases:null}:{kind:k,title:t,text:x,aliases:a.split(',').map(s=>s.trim()).filter(Boolean)};
+  const row=k==='delete'?{kind:'delete',title:n.title,text:null,aliases:null}:k==='move'?{kind:'move',dest_path:tp(dest),title:n.title,text:null,aliases:null}:{kind:k,title:t,text:x,aliases:a.split(',').map(s=>s.trim()).filter(Boolean)};
   const r=E(await sb.from('suggestions').insert({author:nm(me),topic_path:tp(n),note:g('sn').value.trim()||null,...row}).select().single());
-  if(admin){E(await sb.from('suggestions').update({status:'accepted',reviewed_at:new Date().toISOString()}).eq('id',r.id));if(!applySug(r))alert('Saved, but it could not be applied (missing topic or name clash).');walk(ROOT);save();go(cur)}
+  if(admin){E(await sb.from('suggestions').update({status:'accepted',reviewed_at:new Date().toISOString()}).eq('id',r.id));if(!applySug(r))alert('Saved, but it could not be applied (missing topic or name clash).');const par=parent.get(n);walk(ROOT);save();go(k==='delete'?(par||ROOT):cur)}
   else P('<b>Thank you!</b><small>Your suggestion was sent. The owner will review it.</small>')})}
-const forum=safe(async all=>{let q=sb.from('threads').select('id,title,author,created_at').order('created_at',{ascending:false}).limit(40);if(!all)q=q.eq('topic_path',tp(cur));const d=E(await q);
- const el=P(`<b>Theories${all?'':' - '+esc(cur.title)}</b><div class="row"><button class="sm" id="fn">+ New thread</button><button class="sm" id="fa">${all?'This topic':'All topics'}</button></div>`+(d.length?d.map(t=>`<div class="th" data-id="${t.id}">${fmt(t.title)}<br><small>by ${esc(t.author)} &middot; ${when(t.created_at)}</small></div>`).join(''):'<small>No threads yet.</small>'));
+const forum=safe(async all=>{let q=sb.from('threads').select('id,title,author,user_id,created_at').order('created_at',{ascending:false}).limit(40);if(!all)q=q.eq('topic_path',tp(cur));const d=E(await q),nmap=await names(d);
+ const el=P(`<b>Theories${all?'':' - '+esc(cur.title)}</b><div class="row"><button class="sm" id="fn">+ New thread</button><button class="sm" id="fa">${all?'This topic':'All topics'}</button></div>`+(d.length?d.map(t=>`<div class="th" data-id="${t.id}">${fmt(t.title)}<br><small>by ${esc(nmap[t.user_id]||t.author)} &middot; ${when(t.created_at)}</small></div>`).join(''):'<small>No threads yet.</small>'));
  el.querySelectorAll('.th').forEach(x=>x.onclick=()=>thread(+x.dataset.id));g('fa').onclick=()=>forum(!all);g('fn').onclick=()=>newThread(all)});
 function newThread(all){if(!me)return need();P(`<b>New thread</b><input id="tt" maxlength="120" placeholder="Title (&amp; codes work)">${rich('tb','Your theory or question',130,1,1500)}${TIPS}`,'<button class="sm" id="ts">Post</button>');bindRich('tb');
  g('ts').onclick=safe(async()=>{const t=g('tt').value.trim(),b=g('tb').value.trim();if(!t||!b)return alert('Title and text needed.');
   thread(E(await sb.from('threads').insert({author:nm(me),title:t,body:b,topic_path:all?'':tp(cur)}).select().single()).id)})}
 const thread=safe(async id=>{const t=E(await sb.from('threads').select('*').eq('id',id).single()),ps=E(await sb.from('posts').select('*').eq('thread_id',id).order('created_at'));
- const can=x=>me&&(admin||x.user_id===me.id),po=(x,d)=>`<div class="po"><small>${esc(x.author)} &middot; ${when(x.created_at)}</small><br>${fmt(x.body)}${can(x)?` <button class="sm" data-d="${d}">Del</button>`:''}</div>`;
+ const nmap=await names([t,...ps]);const can=x=>me&&(admin||x.user_id===me.id),po=(x,d)=>`<div class="po"><small><a class="lk au" data-u="${x.user_id}">${esc(nmap[x.user_id]||x.author)}</a> &middot; ${when(x.created_at)}</small><br>${fmt(x.body)}${can(x)?` <button class="sm" data-d="${d}">Del</button>`:''}</div>`;
  const el=P(`<b>${fmt(t.title)}</b>`+po(t,'t')+ps.map(x=>po(x,x.id)).join('')+`${rich('rb','Reply... (&amp; codes work)',80,1,1500)}`,'<button class="sm" id="rs">Reply</button><button class="sm" id="rf">Forum</button>');
  bindRich('rb');g('rf').onclick=()=>forum();
  g('rs').onclick=safe(async()=>{if(!me)return need();const b=g('rb').value.trim();if(!b)return;E(await sb.from('posts').insert({thread_id:id,author:nm(me),body:b}));thread(id)});
  el.querySelectorAll('[data-d]').forEach(b=>b.onclick=safe(async()=>{if(!confirm('Delete this?'))return;const th=b.dataset.d==='t';
   E(await sb.from(th?'threads':'posts').delete().eq('id',th?id:+b.dataset.d));th?forum():thread(id)}))});
 const review=safe(async()=>{if(!admin)return;const d=E(await sb.from('suggestions').select('*').eq('status','pending').order('created_at'));
- const el=P(`<b>Pending: ${d.length}</b>`+d.map(s=>{const o=s.kind==='edit'&&nodeAt(s.topic_path);
-  return `<div class="sg"><b>${esc(s.author)}</b> <small>${s.kind} ${esc(s.topic_path)}${s.kind==='move'?' &rarr; '+esc(s.dest_path||''):''}</small><br>${esc(s.title||'')}${s.note?`<br><small>${esc(s.note)}</small>`:''}${o?`<br><small>current:</small><div class="pv">${fmt(o.text)}</div>`:''}${s.kind==='move'?'':`<small>proposed:</small><div class="pv">${fmt(s.text)}</div>`}<div class="row"><button class="sm" data-a="accepted" data-i="${s.id}">Accept</button><button class="sm" data-a="rejected" data-i="${s.id}">Reject</button></div></div>`}).join('')
+ const el=P(`<b>Pending: ${d.length}</b>`+d.map(s=>{const o=(s.kind==='edit'||s.kind==='delete')&&nodeAt(s.topic_path);
+  return `<div class="sg"><b>${esc(s.author)}</b> <small>${s.kind} ${esc(s.topic_path)}${s.kind==='move'?' &rarr; '+esc(s.dest_path||''):''}</small><br>${esc(s.title||'')}${s.note?`<br><small>${esc(s.note)}</small>`:''}${o?`<br><small>current:</small><div class="pv">${fmt(o.text)}</div>`:''}${s.kind==='move'||s.kind==='delete'?'':`<small>proposed:</small><div class="pv">${fmt(s.text)}</div>`}<div class="row"><button class="sm" data-a="accepted" data-i="${s.id}">Accept</button><button class="sm" data-a="rejected" data-i="${s.id}">Reject</button></div></div>`}).join('')
   +`<div class="row"><button class="sm" id="ar">Archive accepted</button></div><small>Archive only after saving content.js with the disk button.</small>`);
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=safe(async()=>{const s=d.find(x=>x.id==b.dataset.i);
   E(await sb.from('suggestions').update({status:b.dataset.a,reviewed_at:new Date().toISOString()}).eq('id',s.id));
@@ -161,9 +174,9 @@ const review=safe(async()=>{if(!admin)return;const d=E(await sb.from('suggestion
  g('ar').onclick=safe(async()=>{E(await sb.from('suggestions').update({status:'merged'}).eq('status','accepted'));review()})});
 const contributors=safe(async()=>{const d=E(await sb.rpc('contributors'));
  const ttl=n=>n>=50?'Eggchan-approved':n>=25?'Lorekeeper':n>=10?'Archivist':n>=5?'Scholar':n>=2?'Apprentice scribe':'Fresh ink';
- P('<b>Contributors</b><small>Accepted edits to the book.</small>'+(d.length?d.map((x,i)=>`<div class="po">${['\u{1F947}','\u{1F948}','\u{1F949}'][i]||(i+1)+'.'} <b>${esc(x.author)}</b> &middot; ${x.edits} edit${+x.edits===1?'':'s'}<br><small>${ttl(+x.edits)}</small></div>`).join(''):'<small>Nobody yet. Be the first to get an edit accepted!</small>'))});
+ P('<b>Contributors</b><small>Accepted edits to the book.</small>'+(d.length?d.map((x,i)=>`<div class="po">${['\u{1F947}','\u{1F948}','\u{1F949}'][i]||(i+1)+'.'} <a class="lk au" data-u="${x.user_id}"><b>${esc(x.author)}</b></a> &middot; ${x.edits} edit${+x.edits===1?'':'s'}<br><small>${ttl(+x.edits)}</small></div>`).join(''):'<small>Nobody yet. Be the first to get an edit accepted!</small>'))});
 async function accepted(){return E(await sb.from('suggestions').select('*').eq('status','accepted').order('reviewed_at'))}
-function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum').onclick=()=>forum();g('bRev').onclick=review;g('bContrib').onclick=contributors;
+function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum').onclick=()=>forum();g('bRev').onclick=review;g('bContrib').onclick=contributors;g('panel').addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('.au');if(a)showProfile(a.dataset.u)});
  // Use the session from the event instead of calling getSession() again: each
  // extra getSession() can trigger another refresh and race the one in flight.
  sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>refresh(session),0));
