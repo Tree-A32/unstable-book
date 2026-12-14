@@ -15,7 +15,15 @@ function reindex(){M={};const A=all();A.forEach(n=>M['@'+pathOf(n).slice(1)]=n);
 const save=()=>reindex();
 const strip=t=>(t||'').replace(/[&§][0-9a-fk-or]|\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[page\]/gi,'$1').replace(/\s+/g,' ').slice(0,90);
 function fromHash(){let n=ROOT;for(const s of location.hash.replace('#/','').split('/').filter(Boolean)){n=n.children.find(c=>slug(c.title)===s);if(!n)return ROOT}return n}
-const okImg=u=>{const b=(window.CFG||{}).SUPABASE_URL||'';return !!(b&&u.startsWith(b+'/storage/v1/object/public/images/'))||/^assets\/[\w\-.\/]+$/.test(u)};
+const okImg = u => {
+  const b = (window.CFG || {}).SUPABASE_URL || '';
+
+  return (
+    (b && u.startsWith(b + '/storage/v1/object/public/images/')) ||
+    /^assets\/[\w\-./]+$/.test(u) ||
+    /^https:\/\/img\.youtube\.com\/vi\/[\w-]+\/(?:maxresdefault|hqdefault|mqdefault|sddefault)\.jpg$/.test(u)
+  );
+};
 function toks(text,fx){const T=[];let c='0',f=new Set();text=text.replace(/§/g,'&');
  const push=(w,l)=>{const k=`c${c} ${[...f].join(' ')}`;
   if(!l)return T.push({h:`<span class="${k}"${f.has('k')?` data-k="${esc(w)}"`:''}>${esc(w)}</span>`});
