@@ -90,3 +90,4 @@ body{overflow:hidden}
 #topbar{position:fixed;top:8px;left:8px;display:flex;gap:6px;z-index:5}
 #topbar .mcbtn{position:static;width:auto;padding:4px 8px;font-size:14px}
 #text,.po,.th{font-size:var(--fs,16px)}.po,.th{line-height:calc(var(--fs,16px)*1.125)}
+#panel details{font-size:14px}#panel summary{cursor:pointer;color:#1a4fa0;text-decoration:underline}#panel label{display:block}
