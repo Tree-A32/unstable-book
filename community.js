@@ -34,7 +34,7 @@ let me=null,admin=false,authTick=0,adminFor=null,adminToken=null,lastAuthError=n
 // A rate-limited refresh keeps the session in localStorage. Use it to keep the
 // user visibly logged in until the background refresh succeeds again.
 function storedUser(){if(!SKEY)return null;try{const v=JSON.parse(localStorage.getItem(SKEY)||'null');return (v&&(v.user||(v.currentSession||{}).user))||null}catch(e){return null}}
-let prof=null,profFor=null,banned=null;
+let prof=null,profFor=null,banned=null,decisions=0;
 const nm=u=>((prof&&me&&u&&u.id===me.id&&prof.username)||(u.user_metadata||{}).full_name||(u.user_metadata||{}).name||'Player').slice(0,60);
 async function loadProf(id){if(profFor===id)return;profFor=id;try{const r=await sb.from('profiles').select('*').eq('user_id',id).maybeSingle();const bb=await sb.from('bans').select('reason').eq('user_id',id).maybeSingle();if(me&&me.id===id){prof=r.data||null;banned=bb.data||null;paintAuth();loadUnread()}}catch(e){profFor=null}}
 async function names(rows){const ids=[...new Set(rows.map(r=>r.user_id).filter(Boolean))];if(!ids.length)return{};const d=E(await sb.from('profiles').select('user_id,username').in('user_id',ids));return Object.fromEntries(d.map(x=>[x.user_id,x.username]))}
@@ -138,8 +138,8 @@ function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),
  return{has:true,exp:p.exp||0,now:Math.floor(Date.now()/1000)}}catch(e){return{has:false}}}
 function account(){if(!me)return need();const t=tokenInfo(),bad=!t.has||t.exp<=t.now,
  st=!t.has?'<b>no session token</b>':t.exp>t.now?'valid for '+Math.max(1,Math.round((t.exp-t.now)/60))+' min':'<b>expired '+Math.max(1,Math.round((t.now-t.exp)/60))+' min ago</b>';
- P(`<b>${esc(nm(me))}</b><small>Logged in${me.app_metadata&&me.app_metadata.provider==='email'?' by email':' with Discord'}.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><input id="an" maxlength="24" placeholder="Username" value="${esc(nm(me))}"><textarea id="ab" style="height:56px" maxlength="300" placeholder="About you (optional)">${esc((prof&&prof.bio)||'')}</textarea><textarea id="al" style="height:56px" placeholder="Links, one per line: Label | https://...">${esc(((prof&&prof.links)||[]).map(l=>l.label+' | '+l.url).join('\n'))}</textarea><div class="row"><button class="sm" id="ans">Save profile</button></div><div class="row"><button class="sm" id="ex">Download my data</button><button class="sm" id="dl">Delete account</button></div><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
- g('ans').onclick=()=>saveProfile(g('an').value,g('ab').value,g('al').value);g('ex').onclick=exportData;g('dl').onclick=deleteAccount;
+ P(`<b>${esc(nm(me))}</b><small>Logged in${me.app_metadata&&me.app_metadata.provider==='email'?' by email':' with Discord'}.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><input id="an" maxlength="24" placeholder="Username" value="${esc(nm(me))}"><textarea id="ab" style="height:56px" maxlength="300" placeholder="About you (optional)">${esc((prof&&prof.bio)||'')}</textarea><textarea id="al" style="height:56px" placeholder="Links, one per line: Label | https://...">${esc(((prof&&prof.links)||[]).map(l=>l.label+' | '+l.url).join('\n'))}</textarea><div class="row"><button class="sm" id="ans">Save profile</button></div><div class="row"><button class="sm" id="mys">My suggestions</button></div><div class="row"><button class="sm" id="ex">Download my data</button><button class="sm" id="dl">Delete account</button></div><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
+ g('ans').onclick=()=>saveProfile(g('an').value,g('ab').value,g('al').value);g('mys').onclick=mine;g('ex').onclick=exportData;g('dl').onclick=deleteAccount;
  g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()};
  const li=bad&&g('li2');if(li)li.onclick=()=>{lastAuthError=null;sb.auth.signOut().finally(login)}}
 function suggest(){if(!me)return need();if(blocked())return;const n=cur,top=!parent.get(n);let dest=null;const cnt=x=>x.children.reduce((a,k)=>a+1+cnt(k),0);
@@ -157,7 +157,7 @@ function suggest(){if(!me)return need();if(blocked())return;const n=cur,top=!par
   else{if(!t)return alert('Please give a title.');if(k==='edit'&&t===n.title&&x===(n.text||'')&&a===n.aliases.join(', '))return alert('Nothing changed yet.')}
   const row=k==='delete'?{kind:'delete',title:n.title,text:null,aliases:null}:k==='move'?{kind:'move',dest_path:tp(dest),title:n.title,text:null,aliases:null}:{kind:k,title:t,text:x,aliases:a.split(',').map(s=>s.trim()).filter(Boolean)};
   const r=E(await sb.from('suggestions').insert({author:nm(me),topic_path:tp(n),note:g('sn').value.trim()||null,...row}).select().single());
-  if(admin){E(await sb.from('suggestions').update({status:'accepted',reviewed_at:new Date().toISOString()}).eq('id',r.id));if(!applySug(r))alert('Saved, but it could not be applied (missing topic or name clash).');const par=parent.get(n);walk(ROOT);save();go(k==='delete'?(par||ROOT):cur)}
+  if(admin){E(await sb.from('suggestions').update({status:'accepted',reviewed_at:new Date().toISOString()}).eq('id',r.id));try{localStorage.setItem(seenKey(),new Date().toISOString())}catch(e){}if(!applySug(r))alert('Saved, but it could not be applied (missing topic or name clash).');const par=parent.get(n);walk(ROOT);save();go(k==='delete'?(par||ROOT):cur)}
   else P('<b>Thank you!</b><small>Your suggestion was sent. The owner will review it.</small>')})}
 const forum=safe(async all=>{let q=sb.from('threads').select('id,title,author,user_id,created_at').order('created_at',{ascending:false}).limit(40);if(!all)q=q.eq('topic_path',tp(cur));const d=E(await q),nmap=await names(d);
  const el=P(`<b>Theories${all?'':' - '+esc(cur.title)}</b><div class="row"><button class="sm" id="fn">+ New thread</button><button class="sm" id="fa">${all?'This topic':'All topics'}</button></div>`+(d.length?d.map(t=>`<div class="th" data-id="${t.id}">${fmt(t.title)}<br><small>by ${esc(nmap[t.user_id]||t.author)} &middot; ${when(t.created_at)}</small></div>`).join(''):'<small>No threads yet.</small>'));
@@ -178,7 +178,8 @@ const review=safe(async()=>{if(!admin)return;const d=E(await sb.from('suggestion
   return `<div class="sg"><b>${esc(s.author)}</b> <small>${s.kind} ${esc(s.topic_path)}${s.kind==='move'?' &rarr; '+esc(s.dest_path||''):''}</small><br>${esc(s.title||'')}${s.note?`<br><small>${esc(s.note)}</small>`:''}${o?`<br><small>current:</small><div class="pv">${fmt(o.text)}</div>`:''}${s.kind==='move'||s.kind==='delete'?'':`<small>proposed:</small><div class="pv">${fmt(s.text)}</div>`}<div class="row"><button class="sm" data-a="accepted" data-i="${s.id}">Accept</button><button class="sm" data-a="rejected" data-i="${s.id}">Reject</button></div></div>`}).join('')
   +`<div class="row"><button class="sm" id="ar">Archive accepted</button><button class="sm" id="bl">Banned users</button><button class="sm" id="rp">Reports</button></div><small>Archive only after saving content.js with the disk button.</small>`);
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=safe(async()=>{const s=d.find(x=>x.id==b.dataset.i);
-  E(await sb.from('suggestions').update({status:b.dataset.a,reviewed_at:new Date().toISOString()}).eq('id',s.id));
+  let rr=null;if(b.dataset.a==='rejected'){rr=prompt('Why is it rejected? Short reason, shown to the author (optional):');if(rr===null)return}
+  E(await sb.from('suggestions').update({status:b.dataset.a,reviewed_at:new Date().toISOString(),reject_reason:rr?rr.trim().slice(0,300):null}).eq('id',s.id));
   if(b.dataset.a==='accepted'){if(!applySug(s))alert('Accepted, but the topic path no longer exists.');walk(ROOT);save()}await refresh();review()}));
  g('bl').onclick=bansPanel;g('rp').onclick=reportsPanel;g('ar').onclick=safe(async()=>{E(await sb.from('suggestions').update({status:'merged'}).eq('status','accepted'));review()})});
 const contributors=safe(async()=>{const d=E(await sb.rpc('contributors'));
@@ -199,7 +200,7 @@ function rules(){P('<b>Rules of the Book</b>'+rulesHtml()+'<small>Every edit is 
 const blocked=()=>banned?(P('<b>Your account is banned</b><small>'+esc(banned.reason||'No reason given.')+'</small>'),true):false;
 const bansPanel=safe(async()=>{const d=E(await sb.from('bans').select('*').order('banned_at',{ascending:false})),nm2=await names(d);
  P(`<b>Banned users: ${d.length}</b>`+(d.map(b=>`<div class="po"><a class="lk au" data-u="${b.user_id}">${esc(nm2[b.user_id]||b.user_id.slice(0,8))}</a> &middot; <small>${when(b.banned_at)}</small><br><small>${esc(b.reason||'')}</small></div>`).join('')||'<small>Nobody is banned.</small>'))});
-async function loadUnread(){if(!me)return;try{const n=await sb.from('messages').select('id',{count:'exact',head:true}).eq('recipient_id',me.id).is('read_at',null);g('bDm').textContent='\u2709'+(n.count||'')}catch(e){}}
+async function loadUnread(){if(!me)return;loadDecisions();try{const n=await sb.from('messages').select('id',{count:'exact',head:true}).eq('recipient_id',me.id).is('read_at',null);g('bDm').textContent='\u2709'+(n.count||'')}catch(e){}}
 async function reportUser(target,kind,refId){if(!me)return need();
  const why=prompt('Why are you reporting this? (3-500 characters)\n\nA reviewer will see the reported content'+(kind==='dm'?' and the last messages of this conversation.':'.'));if(why===null)return;
  if(why.trim().length<3)return alert('Please describe the problem.');
@@ -226,6 +227,17 @@ const reportsPanel=safe(async()=>{if(!admin)return;const d=E(await sb.from('repo
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=safe(async()=>{E(await done(b.dataset.i,b.dataset.a));reportsPanel()}));
  el.querySelectorAll('[data-b]').forEach(b=>b.onclick=safe(async()=>{const why=prompt('Ban reason (the user will see it):');if(why===null)return;
   await sb.from('bans').delete().eq('user_id',b.dataset.b);E(await sb.from('bans').insert({user_id:b.dataset.b,reason:why.slice(0,200),banned_by:me.id}));E(await done(b.dataset.i,'resolved'));reportsPanel()}))});
+const seenKey=()=>'unstable-seen-'+(me?me.id:'');
+async function loadDecisions(){if(!me)return;try{const since=localStorage.getItem(seenKey())||'1970-01-01T00:00:00Z';
+ const n=await sb.from('suggestions').select('id',{count:'exact',head:true}).eq('user_id',me.id).neq('status','pending').gt('reviewed_at',since);
+ decisions=n.count||0;g('bUser').textContent='\u{1F464}'+(decisions||'')}catch(e){}}
+const mine=safe(async()=>{if(!me)return need();
+ const d=E(await sb.from('suggestions').select('id,created_at,kind,topic_path,title,status,reject_reason').eq('user_id',me.id).order('created_at',{ascending:false}).limit(50));
+ try{localStorage.setItem(seenKey(),new Date().toISOString())}catch(e){}decisions=0;g('bUser').textContent='\u{1F464}';
+ const ic={pending:'\u23F3',accepted:'\u2705',merged:'\u2705',rejected:'\u274C'},lb={pending:'Waiting for review',accepted:'Accepted',merged:'Accepted',rejected:'Rejected'};
+ const el=P(`<b>My suggestions</b><small>${d.length?'Newest first.':'You have not sent any suggestions yet.'}</small>`+d.map(s=>`<div class="sg">${ic[s.status]||''} <b>${esc(lb[s.status]||s.status)}</b> <small>&middot; ${s.kind} &middot; ${when(s.created_at)}</small><br>${esc(s.title||'')} <small>${esc(s.topic_path)}</small>${s.status==='rejected'?`<div class="pv"><small>${esc(s.reject_reason||'No reason given.')}</small></div>`:''}${s.status==='pending'?`<div class="row"><button class="sm" data-w="${s.id}">Withdraw</button></div>`:''}</div>`).join(''),`<button class="sm" id="acc">Account</button>`);
+ g('acc').onclick=()=>account();
+ el.querySelectorAll('[data-w]').forEach(b=>b.onclick=safe(async()=>{if(!confirm('Withdraw this suggestion?'))return;E(await sb.from('suggestions').delete().eq('id',b.dataset.w).eq('status','pending'));mine()}))});
 async function exportData(){try{const d=E(await sb.rpc('export_my_data')),a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));a.download='unstable-book-my-data.json';a.click()}catch(e){alert('Export failed: '+(e.message||e))}}
 async function deleteAccount(){if(!me)return;
@@ -236,7 +248,7 @@ async function deleteAccount(){if(!me)return;
   E(await sb.rpc('delete_my_account'));try{await sb.auth.signOut({scope:'local'})}catch(e){}
   alert('Your account was deleted.');location.href=location.pathname}catch(e){alert('Could not delete the account: '+(e.message||e))}}
 async function accepted(){return E(await sb.from('suggestions').select('*').eq('status','accepted').order('reviewed_at'))}
-function init(){g('bUser').onclick=account;g('bEdit').onclick=suggest;g('bForum').onclick=()=>forum();g('bRev').onclick=review;g('bContrib').onclick=contributors;g('bRules').onclick=rules;g('bDm').onclick=()=>inbox();setInterval(()=>{if(me)loadUnread()},60000);g('panel').addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('.au');if(a)showProfile(a.dataset.u)});
+function init(){g('bUser').onclick=()=>decisions?mine():account();g('bEdit').onclick=suggest;g('bForum').onclick=()=>forum();g('bRev').onclick=review;g('bContrib').onclick=contributors;g('bRules').onclick=rules;g('bDm').onclick=()=>inbox();setInterval(()=>{if(me)loadUnread()},60000);g('panel').addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('.au');if(a)showProfile(a.dataset.u)});
  // Use the session from the event instead of calling getSession() again: each
  // extra getSession() can trigger another refresh and race the one in flight.
  sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>refresh(session),0));
