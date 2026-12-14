@@ -91,3 +91,4 @@ body{overflow:hidden}
 #topbar .mcbtn{position:static;width:auto;padding:4px 8px;font-size:14px}
 #text,.po,.th{font-size:var(--fs,16px)}.po,.th{line-height:calc(var(--fs,16px)*1.125)}
 #panel details{font-size:14px}#panel summary{cursor:pointer;color:#1a4fa0;text-decoration:underline}#panel label{display:block}
+@media (max-width:700px),(pointer:coarse) and (max-height:520px){#topbar .lbl{display:none}#topbar .mcbtn{padding:6px 10px;font-size:16px}}

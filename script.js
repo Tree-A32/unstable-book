@@ -117,3 +117,18 @@ function applySug(s){const n=nodeAt(s.topic_path);if(!n)return false;
 const FS=[['Normal',16],['Large',20],['Extra large',24]];let fi=0;try{fi=Math.min(2,Math.max(0,+localStorage.getItem('unstable-fs')||0))}catch(e){}
 const setFs=()=>{document.documentElement.style.setProperty('--fs',FS[fi][1]+'px');const b=$('#bFont');b.title='Text size: '+FS[fi][0]+' (click to change)';b.style.fontSize=[12,15,18][fi]+'px'};
 setFs();$('#bFont').onclick=()=>{fi=(fi+1)%3;try{localStorage.setItem('unstable-fs',fi)}catch(e){}setFs();if($('#panel').hidden)render()};
+
+const abs=u=>/^https?:/i.test(u)?u:new URL(u,location.href).href;
+function mdLine(line){const f=new Set();let out='',run='';
+ const flush=()=>{if(!run)return;const m=run.match(/^(\s*)([\s\S]*?)(\s*)$/);let x=m[2];if(x){if(f.has('m'))x='~~'+x+'~~';if(f.has('n'))x='<u>'+x+'</u>';if(f.has('o'))x='*'+x+'*';if(f.has('l'))x='**'+x+'**'}out+=m[1]+x+m[3];run=''};
+ for(let i=0;i<line.length;){const ch=line[i];
+  if(ch==='&'&&/[0-9a-fk-or]/i.test(line[i+1]||'')){flush();const k=line[i+1].toLowerCase();if(k==='r'||/[0-9a-f]/.test(k))f.clear();if('lonm'.includes(k))f.add(k);i+=2;continue}
+  if(line.startsWith('[[',i)){const e=line.indexOf(']]',i);if(e>0){const inner=line.slice(i+2,e),p=inner.indexOf('|'),t=(p<0?inner:inner.slice(0,p)).trim(),lab=p<0?t:inner.slice(p+1);flush();
+   const n=/^https?:\/\//i.test(t)?null:res(t);out+=/^https?:\/\//i.test(t)?`[${lab}](${t})`:n?`[${lab}](${location.href.split('#')[0]}${pathOf(n)})`:lab;i=e+2;continue}}
+  run+=ch;i++}
+ flush();return out}
+const mdBody=t=>(t||'').replace(/§/g,'&').split('\n').map(l=>{const q=l.trim();if(q==='[page]')return '\n---\n';
+ const im=q.match(/^\[img:([^\]|]+)(?:\|([^\]]*))?\]$/);return im?`![${im[2]||''}](${abs(im[1].trim())})`:mdLine(l)}).join('\n');
+const mdNode=(n,d,all)=>`${'#'.repeat(Math.min(6,d))} ${n.title}\n\n`+(n.aliases&&n.aliases.length?`*Also called: ${n.aliases.join(', ')}*\n\n`:'')+mdBody(n.text)+'\n\n'+(all?n.children.map(c=>mdNode(c,d+1,all)).join(''):'');
+$('#bMd').onclick=()=>{const all=cur.children.length>0&&confirm('Include all subtopics in the file?\n\nOK = include them\nCancel = only this page');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([mdNode(cur,1,all)],{type:'text/markdown;charset=utf-8'}));a.download=slug(cur.title)+'.md';a.click()};
