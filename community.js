@@ -34,9 +34,11 @@ let me=null,admin=false,authTick=0,adminFor=null,adminToken=null,lastAuthError=n
 // A rate-limited refresh keeps the session in localStorage. Use it to keep the
 // user visibly logged in until the background refresh succeeds again.
 function storedUser(){if(!SKEY)return null;try{const v=JSON.parse(localStorage.getItem(SKEY)||'null');return (v&&(v.user||(v.currentSession||{}).user))||null}catch(e){return null}}
-let prof=null,profFor=null,banned=null,decisions=0;
-const nm=u=>((prof&&me&&u&&u.id===me.id&&prof.username)||(u.user_metadata||{}).full_name||(u.user_metadata||{}).name||'Player').slice(0,60);
-async function loadProf(id){if(profFor===id)return;profFor=id;try{const r=await sb.from('profiles').select('*').eq('user_id',id).maybeSingle();const bb=await sb.from('bans').select('reason').eq('user_id',id).maybeSingle();if(me&&me.id===id){prof=r.data||null;banned=bb.data||null;paintAuth();loadUnread()}}catch(e){profFor=null}}
+let prof=null,profFor=null,banned=null,decisions=0,profReady=false;
+const isDiscord=u=>((u.app_metadata||{}).providers||[]).includes('discord');
+const nm=u=>((prof&&me&&u&&u.id===me.id&&prof.username)||(isDiscord(u)&&((u.user_metadata||{}).full_name||(u.user_metadata||{}).name))||'Player').slice(0,60);
+const unnamed=()=>me&&profReady&&!prof&&!isDiscord(me)?(askName(nameOf(me)),true):false;
+async function loadProf(id){if(profFor===id)return;profFor=id;try{const r=await sb.from('profiles').select('*').eq('user_id',id).maybeSingle();const bb=await sb.from('bans').select('reason').eq('user_id',id).maybeSingle();if(me&&me.id===id){prof=r.data||null;banned=bb.data||null;profReady=true;paintAuth();loadUnread()}}catch(e){profFor=null}}
 async function names(rows){const ids=[...new Set(rows.map(r=>r.user_id).filter(Boolean))];if(!ids.length)return{};const d=E(await sb.from('profiles').select('user_id,username').in('user_id',ids));return Object.fromEntries(d.map(x=>[x.user_id,x.username]))}
 const showProfile=u0=>safe(async uid=>{const r=await sb.from('profiles').select('*').eq('user_id',uid).maybeSingle();E(r);const x=r.data,other=me&&uid!==me.id;
  let bn=null,bk=null;if(admin){bn=(await sb.from('bans').select('reason').eq('user_id',uid).maybeSingle()).data}
@@ -94,7 +96,7 @@ async function refresh(session){const tick=++authTick;
  me=session?session.user:null;
  if(!id){admin=false;adminFor=null;adminToken=null}else if(id!==adminFor){admin=false;adminToken=null}
  paintAuth();
- if(me)loadProf(me.id);else{prof=null;profFor=null;banned=null}
+ if(me)loadProf(me.id);else{prof=null;profFor=null;banned=null;profReady=false}
  // Re-check whenever the access token changes, so a check that ran while the
  // token was expired/rate-limited is not cached for the rest of the page.
  if(!me||(adminFor===me.id&&adminToken===session.access_token))return;
@@ -118,9 +120,9 @@ async function saveProfile(name,bio,links,after){name=name.trim();if(!okName(nam
   if(!/^https:\/\/\S+$/i.test(url))return alert('Links must look like: Label | https://...  (one per line, https only).');
   L.push({label:label||(()=>{try{return new URL(url).hostname}catch(e){return 'link'}})(),url:url.slice(0,300)})}
  if(L.length>6)return alert('At most 6 links.');
- const b=bio.trim().slice(0,300)||null,r=await sb.from('profiles').upsert({user_id:me.id,username:name,bio:b,links:L,updated_at:new Date().toISOString()});
- if(r.error)return alert(r.error.code==='23505'?'That username is already taken.':r.error.message);
- prof={user_id:me.id,username:name,bio:b,links:L};profFor=me.id;paintAuth();(after||account)()}
+ const b=bio.trim().slice(0,300)||null,r=await sb.from('profiles').upsert({user_id:me.id,username:name,bio:b,links:L,updated_at:new Date().toISOString(),...(g('nt')?{notify_discord:g('nt').checked}:{})});
+ if(r.error)return alert(r.error.code==='23505'?'That username is already taken by another account (maybe your other login, for example Discord vs. email). Please pick a different name.':r.error.message);
+ prof={...(prof||{}),user_id:me.id,username:name,bio:b,links:L,...(g('nt')?{notify_discord:g('nt').checked}:{})};profFor=me.id;paintAuth();(after||account)()}
 function loginPanel(){P(`<b>Log in</b><small>Use Discord, or get a one-time code by email.</small><div class="row"><button class="sm" id="li">Log in with Discord</button></div><input id="le" type="email" autocomplete="email" placeholder="Email address"><input id="lu" maxlength="24" placeholder="Username (only for new accounts)"><div class="row"><button class="sm" id="lc">Email me a code</button></div><div id="lcode" hidden><small>Check your inbox (and spam) and type the code here.</small><input id="lk" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code"><div class="row"><button class="sm" id="lv">Log in</button></div></div>`);
  g('li').onclick=login;
  g('lc').onclick=async()=>{const email=g('le').value.trim().toLowerCase(),name=g('lu').value.trim();
@@ -130,7 +132,7 @@ function loginPanel(){P(`<b>Log in</b><small>Use Discord, or get a one-time code
   if(r.error)return alert(r.error.message);g('lcode').hidden=false;g('lk').focus()};
  g('lv').onclick=async()=>{const email=g('le').value.trim().toLowerCase(),token=g('lk').value.replace(/\s/g,'');if(!token)return;
   const r=await sb.auth.verifyOtp({email,token,type:'email'});if(r.error)return alert(r.error.message);
-  const u=r.data.user;if(u){me=u;const pr=await sb.from('profiles').select('user_id').eq('user_id',u.id).maybeSingle();if(!pr.data)return askName(nameOf(u))}render()}}
+  const u=r.data.user;if(u){me=u;const look=()=>sb.from('profiles').select('user_id').eq('user_id',u.id).maybeSingle();let pr=await look();if(pr.error){await new Promise(z=>setTimeout(z,800));pr=await look()}if(!pr.error&&!pr.data)return askName(nameOf(u))}render()}}
 function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),s=v&&(v.currentSession||v);
  if(!s||!s.access_token)return{has:false};
  const b=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
@@ -138,12 +140,12 @@ function tokenInfo(){try{const v=JSON.parse(localStorage.getItem(SKEY)||'null'),
  return{has:true,exp:p.exp||0,now:Math.floor(Date.now()/1000)}}catch(e){return{has:false}}}
 function account(){if(!me)return need();const t=tokenInfo(),bad=!t.has||t.exp<=t.now,
  st=!t.has?'<b>no session token</b>':t.exp>t.now?'valid for '+Math.max(1,Math.round((t.exp-t.now)/60))+' min':'<b>expired '+Math.max(1,Math.round((t.now-t.exp)/60))+' min ago</b>';
- P(`<b>${esc(nm(me))}</b><small>Logged in${me.app_metadata&&me.app_metadata.provider==='email'?' by email':' with Discord'}.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><input id="an" maxlength="24" placeholder="Username" value="${esc(nm(me))}"><textarea id="ab" style="height:56px" maxlength="300" placeholder="About you (optional)">${esc((prof&&prof.bio)||'')}</textarea><textarea id="al" style="height:56px" placeholder="Links, one per line: Label | https://...">${esc(((prof&&prof.links)||[]).map(l=>l.label+' | '+l.url).join('\n'))}</textarea><div class="row"><button class="sm" id="ans">Save profile</button></div><div class="row"><button class="sm" id="mys">My suggestions</button></div><div class="row"><button class="sm" id="ex">Download my data</button><button class="sm" id="dl">Delete account</button></div><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
+ P(`<b>${esc(nm(me))}</b><small>Logged in${me.app_metadata&&me.app_metadata.provider==='email'?' by email':' with Discord'}.<br>Your user id:<br>${esc(me.id)}</small><small>Session token: ${st}${lastAuthError?'<br>Last login error: '+esc(lastAuthError):''}</small><input id="an" maxlength="24" placeholder="Username" value="${esc(nm(me))}"><textarea id="ab" style="height:56px" maxlength="300" placeholder="About you (optional)">${esc((prof&&prof.bio)||'')}</textarea><textarea id="al" style="height:56px" placeholder="Links, one per line: Label | https://...">${esc(((prof&&prof.links)||[]).map(l=>l.label+' | '+l.url).join('\n'))}</textarea>${(me.app_metadata&&(me.app_metadata.providers||[]).includes('discord'))?`<label><input type="checkbox" id="nt" ${!prof||prof.notify_discord!==false?'checked':''}> Discord DM when my suggestions are decided</label>`:''}<div class="row"><button class="sm" id="ans">Save profile</button></div><div class="row"><button class="sm" id="mys">My suggestions</button></div><div class="row"><button class="sm" id="ex">Download my data</button><button class="sm" id="dl">Delete account</button></div><div class="row"><button class="sm" id="lo">Log out</button></div>${bad?'<div class="row"><button class="sm" id="li2">Log in again</button></div>':''}`);
  g('ans').onclick=()=>saveProfile(g('an').value,g('ab').value,g('al').value);g('mys').onclick=mine;g('ex').onclick=exportData;g('dl').onclick=deleteAccount;
  g('lo').onclick=async()=>{await sb.auth.signOut();await refresh();render()};
  const li=bad&&g('li2');if(li)li.onclick=()=>{lastAuthError=null;sb.auth.signOut().finally(login)}}
 function suggest(){if(!me)return need();if(blocked())return;const n=cur,top=!parent.get(n);let dest=null;const cnt=x=>x.children.reduce((a,k)=>a+1+cnt(k),0);
- const p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit</label><label><input type="radio" name="k" value="new"> New subtopic</label>${top?'':'<label><input type="radio" name="k" value="move"> Move</label><label><input type="radio" name="k" value="delete"> Delete</label>'}</div><div id="ef"><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130)}${TIPS}<small>Pg starts a new page. Img attaches a picture or GIF (own line: [img:link|caption]).</small></div><div id="df" hidden><small>Remove "${esc(n.title)}" and everything inside it (${cnt(n)} subtopic${cnt(n)===1?'':'s'}). A reviewer has to approve this.</small></div><div id="mf" hidden><small>Move "${esc(n.title)}" with everything inside it into another topic.</small><div class="row"><button class="sm" id="pk">Choose new parent...</button></div><small id="dst">Nothing chosen yet.</small></div><input id="sn" placeholder="Source / why? (optional)"><details><summary>Read the rules</summary>${rulesHtml()}</details><label><input type="checkbox" id="rk"> I read the rules and follow them</label>`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
+ const p=P(`<b>Suggest a change</b><div class="row"><label><input type="radio" name="k" value="edit" checked> Edit</label><label><input type="radio" name="k" value="new"> New subtopic</label>${top?'':'<label><input type="radio" name="k" value="move"> Move</label><label><input type="radio" name="k" value="delete"> Delete</label>'}</div><div id="ef"><input id="st" placeholder="Title"><input id="sa" placeholder="Aliases (comma separated)">${rich('sx','Text...',130,0,32000)}${TIPS}<small>Pg starts a new page. Img attaches a picture or GIF (own line: [img:link|caption]).</small></div><div id="df" hidden><small>Remove "${esc(n.title)}" and everything inside it (${cnt(n)} subtopic${cnt(n)===1?'':'s'}). A reviewer has to approve this.</small></div><div id="mf" hidden><small>Move "${esc(n.title)}" with everything inside it into another topic.</small><div class="row"><button class="sm" id="pk">Choose new parent...</button></div><small id="dst">Nothing chosen yet.</small></div><input id="sn" placeholder="Source / why? (optional)"><details><summary>Read the rules</summary>${rulesHtml()}</details><label><input type="checkbox" id="rk"> I read the rules and follow them</label>`,`<button class="sm" id="ss">${admin?'Publish':'Send for review'}</button>`);
  bindRich('sx');
  const kind=()=>p.querySelector('[name=k]:checked').value;
  const fill=()=>{const k=kind(),e=k==='edit';g('ef').hidden=k==='move'||k==='delete';g('mf').hidden=k!=='move';g('df').hidden=k!=='delete';g('st').value=e?n.title:'';g('sa').value=e?n.aliases.join(', '):'';g('sx').value=e?n.text||'':'';g('sx')._up()};
@@ -180,6 +182,7 @@ const review=safe(async()=>{if(!admin)return;const d=E(await sb.from('suggestion
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=safe(async()=>{const s=d.find(x=>x.id==b.dataset.i);
   let rr=null;if(b.dataset.a==='rejected'){rr=prompt('Why is it rejected? Short reason, shown to the author (optional):');if(rr===null)return}
   E(await sb.from('suggestions').update({status:b.dataset.a,reviewed_at:new Date().toISOString(),reject_reason:rr?rr.trim().slice(0,300):null}).eq('id',s.id));
+  if(b.dataset.a==='rejected'||b.dataset.a==='accepted')sb.functions.invoke('notify-discord',{body:{id:s.id}});
   if(b.dataset.a==='accepted'){if(!applySug(s))alert('Accepted, but the topic path no longer exists.');walk(ROOT);save()}await refresh();review()}));
  g('bl').onclick=bansPanel;g('rp').onclick=reportsPanel;g('ar').onclick=safe(async()=>{E(await sb.from('suggestions').update({status:'merged'}).eq('status','accepted'));review()})});
 const contributors=safe(async()=>{const d=E(await sb.rpc('contributors'));
@@ -197,7 +200,7 @@ const RULES=[
  ['Your data.','Your username, edits and forum posts are public. You can download or delete your data in your account panel.']];
 const rulesHtml=()=>RULES.map((r,i)=>`<div class="po"><b>${i+1}. ${esc(r[0])}</b><br><small>${esc(r[1])}</small></div>`).join('');
 function rules(){P('<b>Rules of the Book</b>'+rulesHtml()+'<small>Every edit is reviewed before being published and can be rejected when breaking the rules.</small>')}
-const blocked=()=>banned?(P('<b>Your account is banned</b><small>'+esc(banned.reason||'No reason given.')+'</small>'),true):false;
+const blocked=()=>banned?(P('<b>Your account is banned</b><small>'+esc(banned.reason||'No reason given.')+'</small>'),true):unnamed();
 const bansPanel=safe(async()=>{const d=E(await sb.from('bans').select('*').order('banned_at',{ascending:false})),nm2=await names(d);
  P(`<b>Banned users: ${d.length}</b>`+(d.map(b=>`<div class="po"><a class="lk au" data-u="${b.user_id}">${esc(nm2[b.user_id]||b.user_id.slice(0,8))}</a> &middot; <small>${when(b.banned_at)}</small><br><small>${esc(b.reason||'')}</small></div>`).join('')||'<small>Nobody is banned.</small>'))});
 async function loadUnread(){if(!me)return;loadDecisions();try{const n=await sb.from('messages').select('id',{count:'exact',head:true}).eq('recipient_id',me.id).is('read_at',null);g('bDm').textContent='\u2709'+(n.count||'')}catch(e){}}
